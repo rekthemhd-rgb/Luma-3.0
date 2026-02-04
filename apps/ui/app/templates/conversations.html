@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Conversation Capture</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
+      th { background: #f6f6f6; }
+    </style>
+  </head>
+  <body>
+    <h1>Conversation Sessions</h1>
+    <p><a href="/">Back to home</a></p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Channel</th>
+          <th>Status</th>
+          <th>Started</th>
+          <th>Ended</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for convo in conversations %}
+        <tr>
+          <td><a href="/conversations/{{ convo.id }}">{{ convo.id }}</a></td>
+          <td>{{ convo.channel }}</td>
+          <td>{{ convo.status }}</td>
+          <td>{{ convo.started_at }}</td>
+          <td>{{ convo.ended_at or "-" }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5">No conversations yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </body>
+</html>

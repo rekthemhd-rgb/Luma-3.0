@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Conversation {{ conversation.id if conversation else "" }}</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      pre { background: #f6f6f6; padding: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Conversation {{ conversation.id if conversation else "Not found" }}</h1>
+    <p><a href="/conversations">Back to list</a></p>
+    {% if not conversation %}
+      <p>Conversation not found.</p>
+    {% else %}
+      <div class="card">
+        <h2>Session</h2>
+        <p><strong>Status:</strong> {{ conversation.status }}</p>
+        <p><strong>Channel:</strong> {{ conversation.channel }}</p>
+        <p><strong>Started:</strong> {{ conversation.started_at }}</p>
+        <p><strong>Ended:</strong> {{ conversation.ended_at or "-" }}</p>
+        <p><strong>Audio enabled:</strong> {{ conversation.audio_enabled }}</p>
+      </div>
+      <div class="card">
+        <h2>Consent Records</h2>
+        {% if conversation.consent_records %}
+          <ul>
+            {% for record in conversation.consent_records %}
+              <li>{{ record.ts }} — {{ record.given_by }} ({{ record.channel }}) — {{ record.consent_text }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>No consent records.</p>
+        {% endif %}
+      </div>
+      <div class="card">
+        <h2>Summary</h2>
+        {% if conversation.summary %}
+          <pre>{{ conversation.summary.summary_md }}</pre>
+          <p><strong>Decisions:</strong> {{ conversation.summary.decisions_json }}</p>
+          <p><strong>Action items:</strong> {{ conversation.summary.actions_json }}</p>
+          <p><strong>Follow-ups:</strong> {{ conversation.summary.follow_ups_json }}</p>
+          <p><strong>Entities:</strong> {{ conversation.summary.entities_json }}</p>
+        {% else %}
+          <p>No summary available.</p>
+        {% endif %}
+      </div>
+      <div class="card">
+        <h2>Transcript</h2>
+        {% if conversation.transcript_segments %}
+          <ul>
+            {% for segment in conversation.transcript_segments %}
+              <li>[{{ segment.t_start }}-{{ segment.t_end }}] {{ segment.text }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>No transcript segments.</p>
+        {% endif %}
+      </div>
+    {% endif %}
+  </body>
+</html>

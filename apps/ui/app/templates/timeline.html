@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Today Timeline</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; }
+    </style>
+  </head>
+  <body>
+    <h1>Today Timeline</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      {% if events %}
+      <table>
+        <thead>
+          <tr>
+            <th>Event</th>
+            <th>Start</th>
+            <th>Location</th>
+            <th>Leave By</th>
+            <th>ETA (min)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for event in events %}
+          <tr>
+            <td>{{ event.title }}</td>
+            <td>{{ event.start }}</td>
+            <td>{{ event.location or "—" }}</td>
+            <td>{{ event.leave_by_time or "—" }}</td>
+            <td>{{ event.eta_minutes or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No events scheduled for today.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

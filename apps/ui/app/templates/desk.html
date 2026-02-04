@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Desk Surface</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #05070d;
+        --panel: #0b1220;
+        --panel-strong: #0f1b33;
+        --text: #f8fbff;
+        --muted: #9fb3d1;
+        --accent: #5ee1ff;
+        --accent-strong: #38bdf8;
+        --danger: #ff7a7a;
+        --border: rgba(159, 179, 209, 0.22);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: radial-gradient(circle at top, #0b1630 0%, var(--bg) 55%);
+        color: var(--text);
+        display: flex;
+        flex-direction: column;
+      }
+
+      header {
+        padding: 2.25rem 3rem 1.25rem;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 2rem;
+      }
+
+      .title-block h1 {
+        margin: 0;
+        font-size: clamp(2.6rem, 4vw, 4rem);
+        letter-spacing: 0.02em;
+      }
+
+      .title-block p {
+        margin: 0.5rem 0 0;
+        font-size: clamp(1.1rem, 1.8vw, 1.6rem);
+        color: var(--muted);
+      }
+
+      .desk-meta {
+        text-align: right;
+        font-size: clamp(1.1rem, 1.8vw, 1.7rem);
+        color: var(--muted);
+        display: grid;
+        gap: 0.4rem;
+      }
+
+      main {
+        flex: 1;
+        padding: 0 3rem 3rem;
+        display: grid;
+        grid-template-columns: 1.15fr 1fr;
+        grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas:
+          "cards timeline"
+          "dev actions";
+        gap: 1.5rem;
+      }
+
+      .panel {
+        background: linear-gradient(180deg, rgba(15, 27, 51, 0.96), rgba(9, 16, 30, 0.98));
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: 1.6rem 1.8rem;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 255, 255, 0.02),
+          0 20px 45px rgba(5, 10, 20, 0.45);
+      }
+
+      .panel[data-area="cards"] {
+        grid-area: cards;
+      }
+
+      .panel[data-area="timeline"] {
+        grid-area: timeline;
+      }
+
+      .panel[data-area="dev"] {
+        grid-area: dev;
+      }
+
+      .panel[data-area="actions"] {
+        grid-area: actions;
+      }
+
+      .panel-heading {
+        display: grid;
+        gap: 0.35rem;
+        margin-bottom: 1rem;
+      }
+
+      .panel-heading h2 {
+        margin: 0;
+        font-size: clamp(1.8rem, 2.8vw, 2.6rem);
+        letter-spacing: 0.01em;
+      }
+
+      .panel-subtitle {
+        margin: 0;
+        color: var(--muted);
+        font-size: clamp(1rem, 1.4vw, 1.3rem);
+      }
+
+      .panel-warning {
+        margin: 0 0 1rem;
+        padding: 0.75rem 1rem;
+        border-radius: 16px;
+        border: 1px solid rgba(255, 122, 122, 0.35);
+        background: rgba(255, 122, 122, 0.08);
+        color: var(--danger);
+        font-size: clamp(1rem, 1.2vw, 1.2rem);
+      }
+
+      .empty-state {
+        margin: auto 0;
+        padding: 1.25rem 1.1rem;
+        border-radius: 18px;
+        border: 1px dashed var(--border);
+        color: var(--muted);
+        text-align: center;
+        font-size: clamp(1.1rem, 1.5vw, 1.4rem);
+      }
+
+      .approval-stack {
+        display: grid;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+
+      .approval-card {
+        background: rgba(94, 225, 255, 0.08);
+        border: 1px solid rgba(94, 225, 255, 0.3);
+        border-radius: 18px;
+        padding: 1rem 1.1rem;
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .approval-title {
+        font-size: 1rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+
+      .approval-summary {
+        font-size: clamp(1.2rem, 1.6vw, 1.6rem);
+        font-weight: 600;
+      }
+
+      .approval-meta {
+        color: var(--muted);
+        font-size: 1rem;
+      }
+
+      .card-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.7rem;
+        overflow: auto;
+      }
+
+      .card-item {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.9rem;
+        padding: 1rem 1.1rem;
+        border-radius: 18px;
+        background: rgba(11, 18, 32, 0.9);
+        border: 1px solid var(--border);
+        align-items: center;
+      }
+
+      .card-item.priority-80,
+      .card-item.priority-90,
+      .card-item.priority-100 {
+        border-color: rgba(94, 225, 255, 0.55);
+        background: rgba(56, 189, 248, 0.12);
+      }
+
+      .card-type {
+        padding: 0.45rem 0.65rem;
+        border-radius: 12px;
+        border: 1px solid rgba(159, 179, 209, 0.35);
+        color: var(--muted);
+        font-size: 0.95rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+      }
+
+      .card-title {
+        font-size: clamp(1.25rem, 1.7vw, 1.8rem);
+        font-weight: 600;
+      }
+
+      .card-detail,
+      .card-meta {
+        color: var(--muted);
+        font-size: clamp(1rem, 1.2vw, 1.2rem);
+      }
+
+      .timeline-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.75rem;
+        overflow: auto;
+      }
+
+      .timeline-item {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 1rem;
+        padding: 1rem 1.1rem;
+        border-radius: 18px;
+        border: 1px solid var(--border);
+        background: rgba(11, 18, 32, 0.92);
+        align-items: center;
+      }
+
+      .timeline-time {
+        min-width: 7.5rem;
+        text-align: center;
+        padding: 0.6rem 0.7rem;
+        border-radius: 14px;
+        background: rgba(15, 27, 51, 0.85);
+        border: 1px solid rgba(159, 179, 209, 0.25);
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .timeline-time .start {
+        font-size: clamp(1.6rem, 2.4vw, 2.2rem);
+        font-weight: 700;
+      }
+
+      .timeline-time .leave {
+        color: var(--accent);
+        font-size: clamp(1rem, 1.2vw, 1.2rem);
+        font-weight: 600;
+      }
+
+      .timeline-title {
+        font-size: clamp(1.35rem, 1.9vw, 2rem);
+        font-weight: 600;
+      }
+
+      .timeline-detail,
+      .timeline-meta {
+        color: var(--muted);
+        font-size: clamp(1rem, 1.25vw, 1.25rem);
+      }
+
+      .timeline-questions {
+        margin-top: 1rem;
+        padding: 1rem 1.1rem;
+        border-radius: 18px;
+        border: 1px solid rgba(94, 225, 255, 0.28);
+        background: rgba(94, 225, 255, 0.08);
+        display: grid;
+        gap: 0.5rem;
+      }
+
+      .questions-title {
+        font-size: 1.05rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--accent);
+      }
+
+      .timeline-questions ul {
+        margin: 0;
+        padding-left: 1.2rem;
+        display: grid;
+        gap: 0.35rem;
+        font-size: clamp(1.05rem, 1.35vw, 1.35rem);
+      }
+
+      .dev-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+        flex: 1;
+        min-height: 0;
+      }
+
+      .dev-grid section {
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 1rem 1.1rem;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        background: rgba(11, 18, 32, 0.9);
+      }
+
+      .dev-section-title {
+        font-size: 1.2rem;
+        color: var(--accent);
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        margin-bottom: 0.7rem;
+      }
+
+      .dev-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.65rem;
+        overflow: auto;
+      }
+
+      .dev-primary {
+        font-size: clamp(1.2rem, 1.7vw, 1.8rem);
+        font-weight: 600;
+      }
+
+      .dev-secondary {
+        color: var(--muted);
+        font-size: clamp(1rem, 1.3vw, 1.3rem);
+      }
+
+      .dev-footnote {
+        margin-top: 1rem;
+        color: var(--muted);
+        font-size: clamp(1rem, 1.2vw, 1.2rem);
+      }
+
+      .action-section {
+        display: grid;
+        gap: 0.7rem;
+        margin-bottom: 1rem;
+      }
+
+      .action-title {
+        font-size: 1.25rem;
+        color: var(--accent);
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+      }
+
+      .action-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+
+      .action-form {
+        margin: 0;
+      }
+
+      .action-button {
+        width: 100%;
+        min-height: 4.4rem;
+        border-radius: 18px;
+        border: 1px solid rgba(94, 225, 255, 0.45);
+        background: linear-gradient(180deg, rgba(94, 225, 255, 0.22), rgba(56, 189, 248, 0.18));
+        color: var(--text);
+        font-size: clamp(1.2rem, 1.7vw, 1.8rem);
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        cursor: pointer;
+        transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+        padding: 0.9rem 1rem;
+        text-align: center;
+      }
+
+      .action-button:hover,
+      .action-button:focus-visible {
+        transform: translateY(-2px);
+        border-color: var(--accent);
+        background: linear-gradient(180deg, rgba(94, 225, 255, 0.35), rgba(56, 189, 248, 0.28));
+        outline: none;
+      }
+
+      .atlas-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .action-hint {
+        margin-top: auto;
+        color: var(--muted);
+        font-size: clamp(1.05rem, 1.3vw, 1.35rem);
+      }
+
+      .voice-strip {
+        margin: 0 3rem 2.2rem;
+        padding: 1rem 1.2rem;
+        border-radius: 20px;
+        border: 1px solid rgba(94, 225, 255, 0.35);
+        background: rgba(94, 225, 255, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.25rem;
+        font-size: clamp(1.1rem, 1.6vw, 1.6rem);
+      }
+
+      .voice-strip strong {
+        color: var(--accent);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-size: 0.95em;
+      }
+
+
+      .pointer-halo {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 2.6rem;
+        height: 2.6rem;
+        border-radius: 50%;
+        border: 2px solid var(--accent);
+        box-shadow: 0 0 20px rgba(94, 225, 255, 0.6);
+        background: rgba(94, 225, 255, 0.12);
+        transform: translate(-9999px, -9999px);
+        pointer-events: none;
+        transition: transform 80ms linear;
+        z-index: 9999;
+      }
+
+      .calibration-link {
+        color: var(--accent);
+        text-decoration: none;
+        font-weight: 600;
+      }
+
+      .calibration-link:hover,
+      .calibration-link:focus-visible {
+        text-decoration: underline;
+      }
+
+      @media (max-width: 1200px) {
+        main {
+          grid-template-columns: 1fr;
+          grid-template-rows: repeat(4, minmax(0, auto));
+          grid-template-areas:
+            "cards"
+            "timeline"
+            "dev"
+            "actions";
+        }
+
+        header,
+        main,
+        .voice-strip {
+          padding-left: 1.8rem;
+          padding-right: 1.8rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="title-block">
+        <h1>Desk Surface</h1>
+        <p>Projector-optimized glanceable control plane.</p>
+      </div>
+      <div class="desk-meta">
+        <div id="desk-clock">--:--</div>
+        <div id="desk-date">Loading date…</div>
+      </div>
+    </header>
+
+    <div class="voice-strip">
+      <div><strong>Voice first.</strong> Say “Atlas” then your command.</div>
+      <div>Mobile remote supported via <code>?device_token=…</code> · <a class="calibration-link" href="/desk/calibration">Calibrate pointer</a></div>
+    </div>
+
+    <main>
+      <section
+        class="panel"
+        data-area="cards"
+        hx-get="/desk/partials/cards{% if token %}?device_token={{ token }}{% endif %}"
+        hx-trigger="load, refresh, every 10s"
+        hx-swap="innerHTML"
+      >
+        {% include "desk_cards.html" %}
+      </section>
+
+      <section
+        class="panel"
+        data-area="timeline"
+        hx-get="/desk/partials/timeline{% if token %}?device_token={{ token }}{% endif %}"
+        hx-trigger="load, refresh, every 60s"
+        hx-swap="innerHTML"
+      >
+        {% include "desk_timeline.html" %}
+      </section>
+
+      <section
+        class="panel"
+        data-area="dev"
+        hx-get="/desk/partials/dev{% if token %}?device_token={{ token }}{% endif %}"
+        hx-trigger="load, refresh, every 30s"
+        hx-swap="innerHTML"
+      >
+        {% include "desk_dev.html" %}
+      </section>
+
+      <section
+        class="panel"
+        data-area="actions"
+        hx-get="/desk/partials/actions{% if token %}?device_token={{ token }}{% endif %}"
+        hx-trigger="load, refresh, every 45s"
+        hx-swap="innerHTML"
+      >
+        {% include "desk_actions.html" %}
+      </section>
+    </main>
+
+    <div class="pointer-halo" id="pointer-halo"></div>
+
+    <script>
+      function updateClock() {
+        const now = new Date();
+        const clock = document.getElementById("desk-clock");
+        const date = document.getElementById("desk-date");
+        clock.textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        date.textContent = now.toLocaleDateString([], {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        });
+      }
+
+      updateClock();
+      setInterval(updateClock, 15000);
+
+      const events = new EventSource("{{ api_url }}/events");
+      const partials = {
+        cards: document.querySelector('[data-area="cards"]'),
+        timeline: document.querySelector('[data-area="timeline"]'),
+        dev: document.querySelector('[data-area="dev"]'),
+        actions: document.querySelector('[data-area="actions"]'),
+      };
+
+      function refreshPanel(panel) {
+        if (!panel) return;
+        if (window.htmx) {
+          window.htmx.trigger(panel, "refresh");
+        }
+      }
+
+      events.addEventListener("new_task", () => refreshPanel(partials.cards));
+      events.addEventListener("task_update", () => refreshPanel(partials.cards));
+      events.addEventListener("new_approval", () => refreshPanel(partials.cards));
+      events.addEventListener("approval_update", () => refreshPanel(partials.cards));
+      events.addEventListener("dev_update", () => refreshPanel(partials.dev));
+      events.addEventListener("smarthome_update", () => refreshPanel(partials.actions));
+      events.addEventListener("planning_update", () => refreshPanel(partials.timeline));
+
+      const pointerHalo = document.getElementById("pointer-halo");
+      let pointerEnabled = false;
+
+      async function pollPointer() {
+        try {
+          const res = await fetch("/desk/pointer/state");
+          if (!res.ok) return;
+          const data = await res.json();
+          pointerEnabled = Boolean(data.enabled);
+          if (!pointerEnabled || !data.active || data.x == null || data.y == null) {
+            pointerHalo.style.transform = "translate(-9999px, -9999px)";
+            return;
+          }
+          const x = data.x * window.innerWidth;
+          const y = data.y * window.innerHeight;
+          pointerHalo.style.transform = `translate(${x - 20}px, ${y - 20}px)`;
+          if (data.tap) {
+            const target = document.elementFromPoint(x, y);
+            if (target) {
+              const clickable = target.closest('button, a');
+              if (clickable) {
+                clickable.click();
+              }
+            }
+          }
+        } catch (err) {
+          return;
+        }
+      }
+
+      setInterval(pollPointer, 150);
+    </script>
+  </body>
+</html>

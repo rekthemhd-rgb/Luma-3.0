@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart Home</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; }
+    </style>
+  </head>
+  <body>
+    <h1>Smart Home</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      <h2>Home Assistant Config</h2>
+      <form method="post" action="/smarthome/config">
+        <label>Base URL <input type="text" name="base_url" placeholder="http://homeassistant.local:8123" required /></label>
+        <label>Token <input type="password" name="token" required /></label>
+        <button type="submit">Save</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Scenes</h2>
+      {% if scenes %}
+      <ul>
+        {% for scene in scenes %}
+        <li>
+          {{ scene.name or scene.entity_id }}
+          <form method="post" action="/smarthome/scene" style="display:inline;">
+            <input type="hidden" name="entity_id" value="{{ scene.entity_id }}" />
+            <button type="submit">Trigger</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>No scenes available.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Devices</h2>
+      {% if entities %}
+      <table>
+        <thead>
+          <tr>
+            <th>Entity</th>
+            <th>State</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entity in entities %}
+          <tr>
+            <td>{{ entity.entity_id }}</td>
+            <td>{{ entity.state }}</td>
+            <td>
+              <form method="post" action="/smarthome/action">
+                <input type="hidden" name="entity_id" value="{{ entity.entity_id }}" />
+                <label>Domain <input type="text" name="domain" value="{{ entity.entity_id.split('.')[0] }}" /></label>
+                <label>Service <input type="text" name="service" placeholder="turn_on" /></label>
+                <button type="submit">Send</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No devices available.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

@@ -1,0 +1,37 @@
+<div class="panel-heading">
+  <h2>Dev Panel</h2>
+  <p class="panel-subtitle">Projects, patches, and recent runs.</p>
+</div>
+<div class="dev-grid">
+  <section>
+    <div class="dev-section-title">Projects</div>
+    {% if projects %}
+    <ul class="dev-list">
+      {% for project in projects[:5] %}
+      <li>
+        <div class="dev-primary">{{ project.name }}</div>
+        <div class="dev-secondary">{{ project.stack or "Stack not set" }}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-state">No projects yet.</p>
+    {% endif %}
+  </section>
+  <section>
+    <div class="dev-section-title">Patches</div>
+    {% if patches %}
+    <ul class="dev-list">
+      {% for patch in patches[:5] %}
+      <li>
+        <div class="dev-primary">Patch #{{ patch.id }}</div>
+        <div class="dev-secondary">{{ patch.status }}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-state">No patches queued.</p>
+    {% endif %}
+  </section>
+</div>
+<div class="dev-footnote">Voice: “show latest patch status” or “run tests”.</div>

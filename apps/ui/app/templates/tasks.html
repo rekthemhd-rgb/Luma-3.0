@@ -1,0 +1,8 @@
+<h2>Tasks</h2>
+<ul>
+  {% for task in tasks %}
+  <li><strong>{{ task.name }}</strong> - {{ task.description or "" }}</li>
+  {% else %}
+  <li>No tasks yet.</li>
+  {% endfor %}
+</ul>

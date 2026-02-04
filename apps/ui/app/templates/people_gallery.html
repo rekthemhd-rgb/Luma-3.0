@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>People Gallery</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border-bottom: 1px solid #eee; padding: 0.5rem; text-align: left; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>People Gallery</h1>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/people/labels">Face Labels</a>
+      </nav>
+    </header>
+    <table>
+      <thead>
+        <tr>
+          <th>Label</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for label in labels %}
+        <tr>
+          <td>{{ label.display_name }}</td>
+          <td>{{ label.created_at }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="2">No labeled people yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </body>
+</html>

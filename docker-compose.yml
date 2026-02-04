@@ -1,0 +1,162 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: atlas
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: atlas
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        PYTHON_VERSION: "3.11"
+    environment:
+      DATABASE_URL: postgresql+psycopg://atlas:atlas@db:5432/atlas
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      JWT_SECRET: dev-secret
+      DEFAULT_OWNER_EMAIL: owner@example.com
+      DEFAULT_OWNER_PASSWORD: owner
+      VAULT_OBJECT_STORE_PATH: /data/object_store
+    volumes:
+      - vault_data:/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+      args:
+        PYTHON_VERSION: "3.11"
+    environment:
+      DATABASE_URL: postgresql+psycopg://atlas:atlas@db:5432/atlas
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      VAULT_WATCH_PATH: /data/inbox
+      VAULT_OBJECT_STORE_PATH: /data/object_store
+    volumes:
+      - vault_data:/data
+    depends_on:
+      - db
+      - redis
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  ui:
+    build:
+      context: .
+      dockerfile: apps/ui/Dockerfile
+      args:
+        PYTHON_VERSION: "3.11"
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+  voice:
+    build:
+      context: .
+      dockerfile: apps/voice/Dockerfile
+      args:
+        PYTHON_VERSION: "3.11"
+    environment:
+      API_URL: http://api:8000
+      VOICE_AUTH_EMAIL: owner@example.com
+      VOICE_AUTH_PASSWORD: owner
+    ports:
+      - "7000:7000"
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:7000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  vision:
+    build:
+      context: .
+      dockerfile: apps/vision/Dockerfile
+      args:
+        PYTHON_VERSION: "3.11"
+    environment:
+      API_URL: http://api:8000
+      DEVICE_TOKEN: ${VISION_DEVICE_TOKEN:-}
+    ports:
+      - "8001:8000"
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  deskcam:
+    build:
+      context: .
+      dockerfile: apps/deskcam/Dockerfile
+      args:
+        PYTHON_VERSION: "3.11"
+    environment:
+      API_URL: http://api:8000
+      VISION_WS_URL: ws://vision:8000/ws/camera
+      DESKCAM_DEVICE_TOKEN: ${DESKCAM_DEVICE_TOKEN:-}
+      DESKCAM_CAMERA_SOURCE: ${DESKCAM_CAMERA_SOURCE:-0}
+    ports:
+      - "8002:8000"
+    depends_on:
+      - api
+      - vision
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  db_data:
+  vault_data:

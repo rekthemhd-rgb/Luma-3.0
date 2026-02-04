@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vault Inbox</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border-bottom: 1px solid #eee; padding: 0.5rem; text-align: left; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Atlas Knowledge Vault - Inbox</h1>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/vault/library">Library</a>
+        <a href="/vault/folders">Folders</a>
+      </nav>
+    </header>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Original Path</th>
+          <th>Type</th>
+          <th>Size</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for asset in assets %}
+        <tr>
+          <td>{{ asset.id }}</td>
+          <td>{{ asset.original_path }}</td>
+          <td>{{ asset.mime }}</td>
+          <td>{{ asset.size }}</td>
+          <td>{{ asset.created_at }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5">No new assets.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </body>
+</html>

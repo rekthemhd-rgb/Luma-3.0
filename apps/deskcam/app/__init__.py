@@ -1,0 +1,1 @@
+"""Desk camera service package."""

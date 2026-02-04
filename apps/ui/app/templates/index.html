@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas UI</title>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      header { display: flex; justify-content: space-between; align-items: center; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Atlas Control Plane</h1>
+      <nav>
+        <a href="/scenes">Scenes</a>
+        <a href="/incidents">Incidents</a>
+        <a href="/smalltalk">Smalltalk</a>
+        <a href="/email">Email</a>
+        <a href="/calendar">Calendar</a>
+        <a href="/calls">Calls</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/approvals">Approvals</a>
+        <a href="/backup">Backups</a>
+        <a href="/self-update">Self Update</a>
+        <a href="/diagnostics">Diagnostics</a>
+        <a href="/tones">Tones</a>
+        <a href="/contacts">Contacts</a>
+        <a href="/follow-ups">Follow-ups</a>
+        <a href="/conversations">Conversations</a>
+        <a href="/world">World State</a>
+        <a href="/attention">Attention</a>
+        <a href="/learning">Learning</a>
+        <a href="/timeline">Today Timeline</a>
+        <a href="/smarthome">Smart Home</a>
+        <a href="/trading">Trading</a>
+        <a href="/vault/inbox">Vault Inbox</a>
+        <a href="/vault/library">Vault Library</a>
+        <a href="/vault/folders">Vault Folders</a>
+        <a href="/dev/projects">Dev Copilot</a>
+        <a href="/improvements">Improvements</a>
+        <a href="/ideas">Ideas</a>
+        <a href="/people">People</a>
+        <a href="/people/labels">Face Labels</a>
+        <a href="/vault/videos">Video Search</a>
+      </nav>
+      {% if token %}
+      <form method="post" action="/logout">
+        <button type="submit">Logout</button>
+      </form>
+      {% endif %}
+    </header>
+
+    <section class="card">
+      <h2>Login</h2>
+      <form method="post" action="/login">
+        <label>Email <input type="email" name="email" required /></label>
+        <label>Password <input type="password" name="password" required /></label>
+        <button type="submit">Sign in</button>
+      </form>
+      <p>Default owner: owner@example.com / owner</p>
+    </section>
+
+    <section class="card">
+      <h2>Create Task</h2>
+      <form method="post" action="/tasks">
+        <label>Name <input type="text" name="name" required /></label>
+        <label>Description <input type="text" name="description" /></label>
+        <button type="submit">Create</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Atlas Command</h2>
+      <form method="post" action="/assistant-command">
+        <label>Text <input type="text" name="text" placeholder="Atlas, aktiviere Nachtmodus" required /></label>
+        <button type="submit">Send</button>
+      </form>
+      <p><strong>Current session language:</strong> {{ session_language or "Unknown" }}</p>
+    </section>
+
+    <section id="hud-panel">
+      {% include "hud_cards.html" %}
+    </section>
+
+    <section class="card" hx-get="/tasks" hx-trigger="load">
+      Loading tasks...
+    </section>
+
+    <script>
+      async function refreshHud() {
+        const res = await fetch("/hud/cards");
+        if (!res.ok) return;
+        const html = await res.text();
+        document.getElementById("hud-panel").innerHTML = html;
+      }
+
+      refreshHud();
+      const events = new EventSource("{{ api_url }}/events");
+      events.addEventListener("new_task", refreshHud);
+      events.addEventListener("task_update", refreshHud);
+      events.addEventListener("new_approval", refreshHud);
+      events.addEventListener("incoming_email_triage", refreshHud);
+      events.addEventListener("voice_session_state", refreshHud);
+      events.addEventListener("incoming_call", refreshHud);
+      events.addEventListener("nav_update", refreshHud);
+      events.addEventListener("smarthome_update", refreshHud);
+      events.addEventListener("attention_decision", refreshHud);
+    </script>
+  </body>
+</html>

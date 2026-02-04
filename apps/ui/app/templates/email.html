@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Email</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; }
+    </style>
+  </head>
+  <body>
+    <h1>Gmail Connector</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      <h2>Inbox Intelligence</h2>
+      <p><a href="/email/inbox">Load inbox</a></p>
+      {% if inbox_items %}
+      <table>
+        <thead>
+          <tr>
+            <th>Thread</th>
+            <th>From</th>
+            <th>Subject</th>
+            <th>Snippet</th>
+            <th>Suggested Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in inbox_items %}
+          <tr>
+            <td><a href="/email/thread/{{ item.thread_id }}">View</a></td>
+            <td>{{ item.from_email }}</td>
+            <td>{{ item.subject }}</td>
+            <td>{{ item.snippet }}</td>
+            <td>{{ item.suggested_action }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No inbox data loaded.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Projects</h2>
+      {% if projects %}
+      <ul>
+        {% for proj in projects %}
+        <li>
+          <a href="/email/projects/{{ proj.id }}">{{ proj.name }}</a>
+          <div><small>Threads: {{ proj.thread_ids | length }}</small></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>No project contexts yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Project Context</h2>
+      {% if project %}
+      <p><strong>{{ project.name }}</strong></p>
+      <p><strong>Summary:</strong> {{ project.summary }}</p>
+      <p><strong>Stakeholders:</strong> {{ project.stakeholders }}</p>
+      <p><strong>Commitments:</strong> {{ project.commitments }}</p>
+      <p><strong>Open Questions:</strong> {{ project.open_questions }}</p>
+      <p><strong>Next Actions:</strong> {{ project.next_actions }}</p>
+      {% if project.capsule %}
+      <p><strong>Capsule:</strong> {{ project.capsule }}</p>
+      {% endif %}
+      <p><strong>Threads:</strong></p>
+      <ul>
+        {% for thread_id in project.thread_ids %}
+        <li><a href="/email/thread/{{ thread_id }}">{{ thread_id }}</a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>Select a project to view context.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Thread Context</h2>
+      {% if thread %}
+      <p><strong>Thread ID:</strong> {{ thread.thread_id }}</p>
+      <p><strong>Context Capsule:</strong> {{ thread.context_capsule }}</p>
+      {% if thread.project_capsule %}
+      <p><strong>Project Capsule:</strong> {{ thread.project_capsule }}</p>
+      {% endif %}
+      <p><strong>Facts:</strong> {{ thread.facts }}</p>
+      <p><strong>Open Questions:</strong> {{ thread.open_questions }}</p>
+      <table>
+        <thead>
+          <tr>
+            <th>From</th>
+            <th>Subject</th>
+            <th>Snippet</th>
+            <th>Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for message in thread.messages %}
+          <tr>
+            <td>{{ message.from_email }}</td>
+            <td>{{ message.subject }}</td>
+            <td>{{ message.snippet }}</td>
+            <td>{{ message.received_at }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <form method="post" action="/email/draft-reply">
+        <input type="hidden" name="thread_id" value="{{ thread.thread_id }}" />
+        <label>Stance <input type="text" name="stance" placeholder="Confirm next steps" required /></label>
+        <label>Constraints <input type="text" name="constraints" placeholder="Tone, length, timing" /></label>
+        <button type="submit">Draft Reply Options</button>
+      </form>
+      <form method="post" action="/email/draft-reply-capsule">
+        <input type="hidden" name="thread_id" value="{{ thread.thread_id }}" />
+        <button type="submit">Draft reply (A/B/C) with capsule</button>
+      </form>
+      {% else %}
+      <p>Select a thread to view context.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Draft Reply Options</h2>
+      {% if draft_options %}
+      {% for option in draft_options %}
+      <div>
+        <h3>{{ option.tone }}</h3>
+        <p><strong>Subject:</strong> {{ option.subject }}</p>
+        <pre>{{ option.body }}</pre>
+        <form method="post" action="/email/send-draft">
+          <input type="hidden" name="draft_id" value="{{ option.draft_id }}" />
+          <button type="submit">Request Approval to Send</button>
+        </form>
+      </div>
+      {% endfor %}
+      {% else %}
+      <p>No draft options yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Inbox Search</h2>
+      <form method="get" action="/email">
+        <label>Query <input type="text" name="q" value="{{ query }}" /></label>
+        <button type="submit">Search</button>
+      </form>
+      {% if messages %}
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Subject</th>
+            <th>From</th>
+            <th>Snippet</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for message in messages %}
+          <tr>
+            <td>{{ message.id }}</td>
+            <td>{{ message.subject }}</td>
+            <td>{{ message.from_email }}</td>
+            <td>{{ message.snippet }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Create Draft</h2>
+      <form method="post" action="/email/drafts">
+        <label>To <input type="text" name="to" placeholder="user@example.com" required /></label>
+        <label>Subject <input type="text" name="subject" required /></label>
+        <label>Body <textarea name="body" rows="6" cols="60" required></textarea></label>
+        <button type="submit">Create Draft</button>
+      </form>
+      {% if draft_id %}
+      <p>Draft created: {{ draft_id }}</p>
+      <p>Confirmation token: <code>{{ confirmation_token }}</code></p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Send Draft</h2>
+      <form method="post" action="/email/drafts/send">
+        <label>Draft ID <input type="text" name="draft_id" required /></label>
+        <label>Confirmation Token <input type="text" name="confirmation_token" required /></label>
+        <button type="submit">Send Draft</button>
+      </form>
+    </section>
+  </body>
+</html>

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Tone Profiles</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      pre { background: #f6f6f6; padding: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Tone Profiles</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      <h2>Create Tone Profile</h2>
+      <form method="post" action="/tones">
+        <label>Name <input type="text" name="name" required /></label>
+        <label>Rules JSON</label>
+        <textarea name="rules_json" rows="8" cols="60" required>{"formality":70,"warmth":40,"brevity":60,"directness":70,"greeting_templates":["Hello {name},","Hi {name},"],"closing_templates":["Best regards,"],"forbidden_phrases":["ASAP"],"signature_template":"Best,\\nAtlas"}</textarea>
+        <button type="submit">Create</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Preview Tone</h2>
+      <form method="post" action="/tones/preview">
+        <label>Text <input type="text" name="text" required /></label>
+        <label>Tone Profile
+          <select name="tone_profile_id">
+            <option value="">Default</option>
+            {% for tone in tones %}
+            <option value="{{ tone.id }}">{{ tone.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit">Validate</button>
+      </form>
+      {% if preview %}
+      <p>Score: {{ preview.score }}</p>
+      <p>Violations: {{ preview.violations }}</p>
+      <p>Suggested edits: {{ preview.suggested_edits }}</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Existing Profiles</h2>
+      {% if tones %}
+      <ul>
+        {% for tone in tones %}
+        <li><strong>{{ tone.name }}</strong> <pre>{{ tone.rules_json }}</pre></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>No tone profiles yet.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

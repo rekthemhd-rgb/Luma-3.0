@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Ideas</h1>
+
+  <section>
+    <h2>Capture Idea</h2>
+    <form method="post" action="/ideas">
+      <label>Title <input type="text" name="title" required></label>
+      <label>Description</label>
+      <textarea name="description" rows="4" cols="80" required></textarea>
+      <button type="submit">Save</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Idea List</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Title</th>
+          <th>Status</th>
+          <th>Evaluation</th>
+          <th>Decision</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for idea in ideas %}
+          <tr>
+            <td>{{ idea.title }}</td>
+            <td>{{ idea.status }}</td>
+            <td>
+              <form method="post" action="/ideas/{{ idea.id }}/evaluate">
+                <input type="text" name="value" placeholder="Value" required>
+                <input type="text" name="feasibility" placeholder="Feasibility" required>
+                <input type="text" name="risk" placeholder="Risk" required>
+                <textarea name="next_steps" rows="2" cols="30" placeholder="Next steps"></textarea>
+                <button type="submit">Evaluate</button>
+              </form>
+            </td>
+            <td>
+              <form method="post" action="/ideas/{{ idea.id }}/decision">
+                <input type="text" name="decision" placeholder="Decision" required>
+                <input type="text" name="rationale" placeholder="Rationale" required>
+                <textarea name="alternatives" rows="2" cols="30" placeholder="Alternatives"></textarea>
+                <button type="submit">Log decision</button>
+              </form>
+            </td>
+            <td>
+              <form method="post" action="/ideas/{{ idea.id }}/convert">
+                <button type="submit">Convert to plan</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5">No ideas yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}

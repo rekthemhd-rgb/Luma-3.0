@@ -1,0 +1,38 @@
+<div class="panel-heading">
+  <h2>Live Cards</h2>
+  <p class="panel-subtitle">Events, alerts, and approvals that need attention.</p>
+</div>
+{% if approvals %}
+<div class="approval-stack">
+  {% for approval in approvals[:4] %}
+  <article class="approval-card">
+    <div class="approval-title">Approval needed</div>
+    <div class="approval-summary">{{ approval.summary_md }}</div>
+    <div class="approval-meta">#{{ approval.id }} · {{ approval.action_type }}</div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+{% if cards %}
+<ul class="card-list">
+  {% for card in cards[:8] %}
+  <li class="card-item priority-{{ card.priority }}">
+    <div class="card-type">{{ card.card_type.replace("_", " ") }}</div>
+    <div class="card-body">
+      {% if card.payload_json and card.payload_json.title %}
+      <div class="card-title">{{ card.payload_json.title }}</div>
+      {% elif card.payload_json and card.payload_json.text %}
+      <div class="card-title">{{ card.payload_json.text }}</div>
+      {% else %}
+      <div class="card-title">{{ card.card_type }}</div>
+      {% endif %}
+      {% if card.payload_json and card.payload_json.detail %}
+      <div class="card-detail">{{ card.payload_json.detail }}</div>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">No active cards right now.</p>
+{% endif %}

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Settings</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      label { display: block; margin-bottom: 0.75rem; }
+      select, input { margin-left: 0.5rem; }
+      .muted { color: #666; }
+    </style>
+  </head>
+  <body>
+    <h1>Privacy Settings</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      <h2>Defaults</h2>
+      <form method="post" action="/privacy/policy">
+        <label>Audio speichern
+          <select name="store_audio_default">
+            <option value="false" {% if not policy.store_audio_default %}selected{% endif %}>Disabled</option>
+            <option value="true" {% if policy.store_audio_default %}selected{% endif %}>Enabled</option>
+          </select>
+        </label>
+        <label>Transkript speichern
+          <select name="store_transcript_default">
+            <option value="true" {% if policy.store_transcript_default %}selected{% endif %}>Enabled</option>
+            <option value="false" {% if not policy.store_transcript_default %}selected{% endif %}>Disabled</option>
+          </select>
+        </label>
+        <label>Retention (Transcripts, days)
+          <input type="number" name="retention_days_transcripts" min="1" value="{{ policy.retention_days_transcripts or 30 }}" />
+        </label>
+        <label>Retention (Summaries, days)
+          <input type="number" name="retention_days_summaries" min="1" value="{{ policy.retention_days_summaries or 365 }}" />
+        </label>
+        <label>Retention (Vision observations, days)
+          <input type="number" name="retention_days_vision_observations" min="1" value="{{ policy.retention_days_vision_observations or 7 }}" />
+        </label>
+        <label>Retention (Vision snapshots, days)
+          <input type="number" name="retention_days_vision_snapshots" min="1" value="{{ policy.retention_days_vision_snapshots or 30 }}" />
+        </label>
+        <label>Auto purge
+          <select name="auto_purge_enabled">
+            <option value="true" {% if policy.auto_purge_enabled %}selected{% endif %}>Enabled</option>
+            <option value="false" {% if not policy.auto_purge_enabled %}selected{% endif %}>Disabled</option>
+          </select>
+        </label>
+        <button type="submit">Save settings</button>
+      </form>
+      <p class="muted">
+        Transcripts are only stored after explicit consent. Audio is never written to disk unless enabled here and approved.
+      </p>
+      <p class="muted">
+        Vision frames are not stored by default. Only derived observations are retained unless you explicitly save a snapshot.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Retention Overview</h2>
+      <p>Transcripts retained for <strong>{{ policy.retention_days_transcripts or 30 }}</strong> days.</p>
+      <p>Summaries retained for <strong>{{ policy.retention_days_summaries or 365 }}</strong> days.</p>
+      <p>Vision observations retained for <strong>{{ policy.retention_days_vision_observations or 7 }}</strong> days.</p>
+      <p>Vision snapshots retained for <strong>{{ policy.retention_days_vision_snapshots or 30 }}</strong> days.</p>
+      <p>Auto purge is <strong>{{ "enabled" if policy.auto_purge_enabled else "disabled" }}</strong>.</p>
+      <form method="post" action="/privacy/purge">
+        <button type="submit">Purge expired data now</button>
+      </form>
+    </section>
+  </body>
+</html>

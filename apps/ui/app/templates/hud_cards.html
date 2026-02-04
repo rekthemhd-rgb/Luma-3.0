@@ -1,0 +1,212 @@
+<section class="card">
+  <h2>Heads-up</h2>
+  <div style="position: relative; border: 1px solid #ddd; height: 320px; margin-bottom: 1rem; background: #111; color: #fff;">
+    <div style="position: absolute; inset: 0;">
+      {% for card in cards %}
+        {% if card.card_type == "overlay_label" %}
+          <div
+            style="
+              position: absolute;
+              left: {{ (card.payload_json.x or 0) * 100 }}%;
+              top: {{ (card.payload_json.y or 0) * 100 }}%;
+              width: {{ (card.payload_json.w or 0.2) * 100 }}%;
+              height: {{ (card.payload_json.h or 0.2) * 100 }}%;
+              border: 1px solid #4ade80;
+              color: #4ade80;
+              font-size: 0.75rem;
+              padding: 0.25rem;
+              box-sizing: border-box;
+            "
+          >
+            {{ card.payload_json.text }}
+          </div>
+        {% elif card.card_type == "overlay_hint" %}
+          <div style="position: absolute; bottom: 1rem; left: 1rem; background: rgba(0,0,0,0.6); padding: 0.5rem; border-radius: 6px;">
+            {{ card.payload_json.text }}
+          </div>
+        {% elif card.card_type == "overlay_nav" %}
+          <div style="position: absolute; top: 1rem; right: 1rem; background: rgba(0,0,0,0.6); padding: 0.5rem; border-radius: 6px;">
+            <div>{{ card.payload_json.next_turn }}</div>
+            <div style="font-size: 0.75rem;">ETA: {{ card.payload_json.eta }}</div>
+            <div style="font-size: 0.75rem;">Arrow: {{ card.payload_json.arrow }}</div>
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  {% if cards %}
+  <ul>
+    {% for card in cards %}
+    <li>
+      <strong>{{ card.card_type }}</strong>
+      <div><small>Priority: {{ card.priority }}</small></div>
+      {% if card.card_type == "meeting_proposals" %}
+      <div>
+        <div><strong>{{ card.payload_json.title }}</strong></div>
+        <div><small>Teilnehmer: {{ card.payload_json.attendees | join(", ") }}</small></div>
+        <div><small>Präferenz: {{ card.payload_json.preference }}</small></div>
+        <ul>
+          {% for option in card.payload_json.options %}
+          <li>{{ option.label }} ({{ option.start }} - {{ option.end }})</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% elif card.card_type == "communication_warning" %}
+      <div>
+        <div><strong>Warning</strong></div>
+        {% if card.payload_json.subject %}
+        <div><small>Subject: {{ card.payload_json.subject }}</small></div>
+        {% endif %}
+        {% if card.payload_json.reasons %}
+        <ul>
+          {% for reason in card.payload_json.reasons %}
+          <li>{{ reason }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if card.payload_json.suggestion %}
+        <pre>{{ card.payload_json.suggestion }}</pre>
+        {% endif %}
+      </div>
+      {% elif card.card_type == "next_event" %}
+      <div>
+        <div><strong>Next event</strong></div>
+        <div>{{ card.payload_json.title }}</div>
+        <div><small>{{ card.payload_json.start }}</small></div>
+        <div><small>{{ card.payload_json.location }}</small></div>
+      </div>
+      {% elif card.card_type == "leave_time" %}
+      <div>
+        <div><strong>Leave by</strong> {{ card.payload_json.leave_by_time }}</div>
+        <div><small>ETA: {{ card.payload_json.eta_minutes }} min, Buffer: {{ card.payload_json.buffer_minutes }} min</small></div>
+        {% if card.payload_json.late_risk %}
+        <div><strong>Running late risk</strong></div>
+        {% if card.payload_json.actions %}
+        <div><small>Suggested: {{ card.payload_json.actions | join(", ") }}</small></div>
+        {% endif %}
+        {% endif %}
+      </div>
+      {% elif card.card_type == "route_summary" %}
+      <div>
+        <div><strong>Route summary</strong></div>
+        {% if card.payload_json.summary %}
+        <div>{{ card.payload_json.summary }}</div>
+        {% endif %}
+        {% if card.payload_json.checkpoints %}
+        <ul>
+          {% for checkpoint in card.payload_json.checkpoints %}
+          <li>T-{{ checkpoint.minutes_before }}: {{ checkpoint.eta_minutes }} min</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% elif card.card_type == "navigation" %}
+      <div>
+        <div><strong>Navigation</strong></div>
+        <div>Destination: {{ card.payload_json.destination }}</div>
+        {% if card.payload_json.eta_minutes %}
+        <div><small>ETA: {{ card.payload_json.eta_minutes }} min</small></div>
+        {% endif %}
+        {% if card.payload_json.next_step %}
+        <div><small>Next step: {{ card.payload_json.next_step }}</small></div>
+        {% endif %}
+      </div>
+      {% elif card.card_type == "incoming_call" %}
+      <div>
+        <div><strong>Incoming call</strong></div>
+        <div>{{ card.payload_json.caller_name or card.payload_json.caller }}</div>
+        <div><small>Action: {{ card.payload_json.action }}</small></div>
+      </div>
+      {% elif card.card_type == "call_screened" %}
+      <div>
+        <div><strong>Call screened</strong></div>
+        <div>{{ card.payload_json.caller }}</div>
+        <div><small>Action: {{ card.payload_json.action }}</small></div>
+      </div>
+      {% elif card.card_type == "call_route_decision" %}
+      <div>
+        <div><strong>Call decision</strong></div>
+        <div><small>{{ card.payload_json.action }}</small></div>
+      </div>
+      {% elif card.card_type == "smarthome_scene" %}
+      <div>
+        <div><strong>Scene triggered</strong></div>
+        <div>{{ card.payload_json.entity_id }}</div>
+      </div>
+      {% elif card.card_type == "conversation_entities" %}
+      <div>
+        <div><strong>Conversation entity suggestions</strong></div>
+        <div><small>Session {{ card.payload_json.session_id }}</small></div>
+        <ul>
+          {% for entity in card.payload_json.entities %}
+          <li>
+            {{ entity.type }}: {{ entity.name }} ({{ entity.reason }})
+            <form method="post" action="/conversations/{{ card.payload_json.session_id }}/entities/decide" style="display:inline;">
+              <input type="hidden" name="entity_id" value="{{ entity.id }}" />
+              <button type="submit" name="decision" value="accept">Accept</button>
+              <button type="submit" name="decision" value="reject">Reject</button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% elif card.card_type == "overlay_hint" %}
+      <div>
+        <div><strong>Overlay hint</strong></div>
+        <div>{{ card.payload_json.text }}</div>
+        <div><small>TTL: {{ card.payload_json.ttl_ms }} ms</small></div>
+        <form method="post" action="/hud/{{ card.id }}/pin" style="display:inline;">
+          <button type="submit">Pin</button>
+        </form>
+        <form method="post" action="/hud/{{ card.id }}/unpin" style="display:inline;">
+          <button type="submit">Unpin</button>
+        </form>
+      </div>
+      {% elif card.card_type == "overlay_label" %}
+      <div>
+        <div><strong>Overlay label</strong></div>
+        <div>{{ card.payload_json.text }}</div>
+        <div><small>Box: {{ card.payload_json.x }}, {{ card.payload_json.y }}, {{ card.payload_json.w }}, {{ card.payload_json.h }}</small></div>
+        <div><small>TTL: {{ card.payload_json.ttl_ms }} ms</small></div>
+        <form method="post" action="/hud/{{ card.id }}/pin" style="display:inline;">
+          <button type="submit">Pin</button>
+        </form>
+        <form method="post" action="/hud/{{ card.id }}/unpin" style="display:inline;">
+          <button type="submit">Unpin</button>
+        </form>
+      </div>
+      {% elif card.card_type == "overlay_nav" %}
+      <div>
+        <div><strong>Overlay nav</strong></div>
+        <div>{{ card.payload_json.next_turn }}</div>
+        <div><small>ETA: {{ card.payload_json.eta }}</small></div>
+        <div><small>Arrow: {{ card.payload_json.arrow }}</small></div>
+      </div>
+      {% elif card.card_type == "ocr_result" %}
+      <div>
+        <div><strong>OCR result</strong></div>
+        <div>{{ card.payload_json.text }}</div>
+      </div>
+      {% elif card.card_type == "object_list" %}
+      <div>
+        <div><strong>Objects</strong></div>
+        {% if card.payload_json.objects %}
+        <ul>
+          {% for item in card.payload_json.objects %}
+          <li>{{ item.label }}{% if item.confidence %} ({{ item.confidence }}){% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div>No objects detected.</div>
+        {% endif %}
+      </div>
+      {% else %}
+      <pre>{{ card.payload_json }}</pre>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No cards yet.</p>
+  {% endif %}
+</section>

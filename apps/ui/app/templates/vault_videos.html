@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vault Video Search</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      form { margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border-bottom: 1px solid #eee; padding: 0.5rem; text-align: left; }
+      .chip { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 12px; background: #f2f2f2; margin-right: 0.25rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Vault Video Search</h1>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/vault/library">Vault Library</a>
+      </nav>
+    </header>
+    <form method="get" action="/vault/videos">
+      <label>Query <input type="text" name="query" value="{{ query }}" /></label>
+      <button type="submit">Search</button>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>Asset ID</th>
+          <th>Match</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for result in results %}
+        <tr>
+          <td>{{ result.asset_id }}</td>
+          <td><span class="chip">{{ result.snippet }}</span></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="2">No results.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </body>
+</html>

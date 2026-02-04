@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Desk Surface Calibration</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #05070d;
+        --panel: #0b1220;
+        --text: #f8fbff;
+        --muted: #9fb3d1;
+        --accent: #5ee1ff;
+        --border: rgba(159, 179, 209, 0.22);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: radial-gradient(circle at top, #0b1630 0%, var(--bg) 55%);
+        color: var(--text);
+        display: flex;
+        flex-direction: column;
+        padding: 2rem 3rem;
+        gap: 1.5rem;
+      }
+
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: clamp(2.2rem, 4vw, 3.2rem);
+      }
+
+      header a {
+        color: var(--accent);
+        text-decoration: none;
+        font-size: 1.1rem;
+      }
+
+      .panel {
+        background: rgba(11, 18, 32, 0.95);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: 1.5rem;
+        display: grid;
+        gap: 1rem;
+      }
+
+      .hint {
+        color: var(--muted);
+        font-size: 1.1rem;
+      }
+
+      .calibration-surface {
+        position: relative;
+        border: 2px dashed rgba(94, 225, 255, 0.4);
+        border-radius: 24px;
+        min-height: 300px;
+        background: rgba(5, 10, 20, 0.6);
+        display: grid;
+        place-items: center;
+      }
+
+      .calibration-surface span {
+        color: var(--muted);
+        font-size: 1.2rem;
+      }
+
+      .marker {
+        position: absolute;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--accent);
+        transform: translate(-50%, -50%);
+        box-shadow: 0 0 12px rgba(94, 225, 255, 0.7);
+      }
+
+      form {
+        display: grid;
+        gap: 0.8rem;
+      }
+
+      .fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.8rem;
+      }
+
+      label {
+        display: grid;
+        gap: 0.35rem;
+        font-size: 1rem;
+      }
+
+      input {
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: rgba(11, 18, 32, 0.85);
+        color: var(--text);
+        padding: 0.7rem 0.8rem;
+        font-size: 1.05rem;
+      }
+
+      button {
+        border-radius: 16px;
+        border: 1px solid rgba(94, 225, 255, 0.5);
+        background: rgba(94, 225, 255, 0.15);
+        color: var(--text);
+        font-size: 1.1rem;
+        font-weight: 600;
+        padding: 0.8rem 1rem;
+        cursor: pointer;
+      }
+
+      .status {
+        color: var(--accent);
+        font-size: 1.05rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Desk Pointer Calibration</h1>
+      <a href="/desk">Back to Desk Surface</a>
+    </header>
+
+    <section class="panel">
+      <div class="hint">
+        {% if deskcam_configured %}
+        Click the top-left and bottom-right corners of the projected desk area. The values update automatically.
+        {% else %}
+        Deskcam is not configured. You can still set bounds locally, but pointer tracking will remain disabled.
+        {% endif %}
+      </div>
+      {% if message %}
+      <div class="status">{{ message }}</div>
+      {% endif %}
+      <div class="calibration-surface" id="calibration-surface">
+        <span>Tap top-left, then bottom-right</span>
+        <div class="marker" id="marker-start" style="display: none"></div>
+        <div class="marker" id="marker-end" style="display: none"></div>
+      </div>
+      <form method="post" action="/desk/calibration" id="calibration-form">
+        <div class="fields">
+          <label>
+            X min
+            <input type="number" name="x_min" step="0.01" min="0" max="1" value="{{ calibration.x_min }}" />
+          </label>
+          <label>
+            Y min
+            <input type="number" name="y_min" step="0.01" min="0" max="1" value="{{ calibration.y_min }}" />
+          </label>
+          <label>
+            X max
+            <input type="number" name="x_max" step="0.01" min="0" max="1" value="{{ calibration.x_max }}" />
+          </label>
+          <label>
+            Y max
+            <input type="number" name="y_max" step="0.01" min="0" max="1" value="{{ calibration.y_max }}" />
+          </label>
+        </div>
+        <button type="submit">Save calibration</button>
+      </form>
+    </section>
+
+    <script>
+      const surface = document.getElementById("calibration-surface");
+      const markerStart = document.getElementById("marker-start");
+      const markerEnd = document.getElementById("marker-end");
+      const form = document.getElementById("calibration-form");
+      const inputs = {
+        xMin: form.querySelector('input[name="x_min"]'),
+        yMin: form.querySelector('input[name="y_min"]'),
+        xMax: form.querySelector('input[name="x_max"]'),
+        yMax: form.querySelector('input[name="y_max"]'),
+      };
+
+      let clickCount = 0;
+
+      surface.addEventListener("click", (event) => {
+        const rect = surface.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / rect.width;
+        const y = (event.clientY - rect.top) / rect.height;
+
+        if (clickCount === 0) {
+          inputs.xMin.value = x.toFixed(2);
+          inputs.yMin.value = y.toFixed(2);
+          markerStart.style.left = `${event.clientX - rect.left}px`;
+          markerStart.style.top = `${event.clientY - rect.top}px`;
+          markerStart.style.display = "block";
+          clickCount = 1;
+          return;
+        }
+
+        inputs.xMax.value = x.toFixed(2);
+        inputs.yMax.value = y.toFixed(2);
+        markerEnd.style.left = `${event.clientX - rect.left}px`;
+        markerEnd.style.top = `${event.clientY - rect.top}px`;
+        markerEnd.style.display = "block";
+        clickCount = 0;
+      });
+    </script>
+  </body>
+</html>

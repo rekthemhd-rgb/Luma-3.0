@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Face Labels</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border-bottom: 1px solid #eee; padding: 0.5rem; text-align: left; }
+      form { margin: 1rem 0; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Face Labels</h1>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/people">People Gallery</a>
+      </nav>
+    </header>
+    <section>
+      <h2>Create Label</h2>
+      <form method="post" action="/people/labels">
+        <label>Display name <input type="text" name="display_name" required /></label>
+        <button type="submit">Create</button>
+      </form>
+    </section>
+    <section>
+      <h2>Assign Label to Face</h2>
+      <form method="post" action="/people/assign">
+        <label>Asset ID <input type="number" name="asset_id" required /></label>
+        <label>Face ID <input type="number" name="face_id" required /></label>
+        <label>Label ID <input type="number" name="person_label_id" required /></label>
+        <button type="submit">Assign</button>
+      </form>
+    </section>
+    <section>
+      <h2>Existing Labels</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Created</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for label in labels %}
+          <tr>
+            <td>{{ label.id }}</td>
+            <td>{{ label.display_name }}</td>
+            <td>{{ label.created_at }}</td>
+            <td>
+              <form method="post" action="/people/labels/{{ label.id }}/forget" style="margin:0;">
+                <button type="submit">Forget person</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="4">No labels yet.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </body>
+</html>
