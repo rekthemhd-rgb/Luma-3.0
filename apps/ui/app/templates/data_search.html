@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Data Access</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; }
+      form { margin-bottom: 1.5rem; }
+      input[type="text"] { width: 100%; padding: 0.5rem; }
+      .result { border: 1px solid #eee; padding: 1rem; margin-bottom: 1rem; }
+      .meta { color: #666; font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Data Access Search</h1>
+      <nav>
+        <a href="/">Home</a>
+      </nav>
+    </header>
+
+    <form method="get" action="/data/search">
+      <label for="q">Search</label>
+      <input type="text" id="q" name="q" value="{{ query }}" placeholder="Search memory, conversations, vault, projects, tickets" />
+      <button type="submit">Search</button>
+    </form>
+
+    {% if query %}
+      <h2>Results</h2>
+      {% for result in results %}
+        <div class="result">
+          <strong>{{ result.title }}</strong>
+          <div class="meta">{{ result.collection }} · {{ result.id }}</div>
+          <p>{{ result.snippet }}</p>
+        </div>
+      {% else %}
+        <p>No results found.</p>
+      {% endfor %}
+    {% endif %}
+  </body>
+</html>

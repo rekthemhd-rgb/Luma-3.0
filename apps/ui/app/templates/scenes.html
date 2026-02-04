@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Scenes</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      .row { display: flex; gap: 1rem; flex-wrap: wrap; }
+      .row form { margin: 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Scene Control</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      <h2>Activate Scene</h2>
+      <form method="post" action="/scenes/activate">
+        <label>Scene
+          <select name="scene">
+            <option value="focus_mode">focus_mode</option>
+            <option value="night_mode">night_mode</option>
+            <option value="away_mode">away_mode</option>
+          </select>
+        </label>
+        <label>
+          <input type="checkbox" name="confirmed" /> Confirm critical actions (lock/alarm)
+        </label>
+        <button type="submit">Activate</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Scenes</h2>
+      <div class="row">
+        <form method="post" action="/scenes/activate">
+          <input type="hidden" name="scene" value="focus_mode" />
+          <button type="submit">Focus Mode</button>
+        </form>
+        <form method="post" action="/scenes/activate">
+          <input type="hidden" name="scene" value="night_mode" />
+          <input type="hidden" name="confirmed" value="on" />
+          <button type="submit">Night Mode</button>
+        </form>
+        <form method="post" action="/scenes/activate">
+          <input type="hidden" name="scene" value="away_mode" />
+          <input type="hidden" name="confirmed" value="on" />
+          <button type="submit">Away Mode</button>
+        </form>
+      </div>
+    </section>
+  </body>
+</html>

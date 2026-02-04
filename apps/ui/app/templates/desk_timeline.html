@@ -1,0 +1,42 @@
+<div class="panel-heading">
+  <h2>Today Timeline</h2>
+  <p class="panel-subtitle">Upcoming events and leave-by times.</p>
+</div>
+{% if timeline_warning %}
+<p class="panel-warning">{{ timeline_warning }}</p>
+{% endif %}
+{% if timeline.events %}
+<ol class="timeline-list">
+  {% for event in timeline.events[:6] %}
+  <li class="timeline-item">
+    <div class="timeline-time">
+      <div class="start">{{ event.start[11:16] if event.start else "--:--" }}</div>
+      {% if event.leave_by_time %}
+      <div class="leave">Leave {{ event.leave_by_time[11:16] }}</div>
+      {% endif %}
+    </div>
+    <div class="timeline-body">
+      <div class="timeline-title">{{ event.title }}</div>
+      {% if event.location %}
+      <div class="timeline-detail">{{ event.location }}</div>
+      {% endif %}
+      {% if event.eta_minutes %}
+      <div class="timeline-meta">ETA {{ event.eta_minutes }} min · risk {{ event.late_risk }}</div>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<p class="empty-state">No events scheduled for today.</p>
+{% endif %}
+{% if timeline.questions %}
+<div class="timeline-questions">
+  <div class="questions-title">Atlas questions</div>
+  <ul>
+    {% for question in timeline.questions[:3] %}
+    <li>{{ question }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Atlas Dev Copilot</h1>
+
+  <section>
+    <h2>Create Project</h2>
+    <form method="post" action="/dev/projects">
+      <label>Name <input type="text" name="name" required></label>
+      <label>Repo URL/Path <input type="text" name="repo_url_or_path" required></label>
+      <label>Stack <input type="text" name="stack"></label>
+      <label>Goals</label>
+      <textarea name="goals" rows="4" cols="80" placeholder="One goal per line"></textarea>
+      <button type="submit">Create</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Projects</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Repo</th>
+          <th>Stack</th>
+          <th>Plan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for project in projects %}
+          <tr>
+            <td>{{ project.name }}</td>
+            <td>{{ project.repo_url_or_path }}</td>
+            <td>{{ project.stack or "—" }}</td>
+            <td>
+              <form method="post" action="/dev/projects/{{ project.id }}/plan">
+                <textarea name="goals" rows="3" cols="40" placeholder="Goals for plan"></textarea>
+                <button type="submit">Generate plan</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4">No projects yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Patch Review</h2>
+    <form method="post" action="/dev/patch">
+      <label>Project ID <input type="number" name="project_id" required></label>
+      <label>Files (one per line)</label>
+      <textarea name="files" rows="3" cols="80"></textarea>
+      <label>Diff</label>
+      <textarea name="diff" rows="8" cols="80"></textarea>
+      <button type="submit">Submit patch</button>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Project</th>
+          <th>Status</th>
+          <th>Files</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for patch in patches %}
+          <tr>
+            <td>{{ patch.id }}</td>
+            <td>{{ patch.project_id }}</td>
+            <td>{{ patch.status }}</td>
+            <td>{{ patch.files_json | join(", ") }}</td>
+            <td>
+              <form method="post" action="/dev/patches/{{ patch.id }}/apply">
+                <button type="submit">Mark applied</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5">No patches yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Run Allowlisted Command</h2>
+    <form method="post" action="/dev/run">
+      <input type="text" name="command" placeholder="pytest -q" required>
+      <button type="submit">Request approval</button>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Command</th>
+          <th>Exit</th>
+          <th>Stdout</th>
+          <th>Stderr</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+          <tr>
+            <td>{{ run.id }}</td>
+            <td><pre>{{ run.command }}</pre></td>
+            <td>{{ run.exit_code }}</td>
+            <td><pre>{{ run.stdout }}</pre></td>
+            <td><pre>{{ run.stderr }}</pre></td>
+            <td>{{ run.created_at }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6">No runs yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endblock %}

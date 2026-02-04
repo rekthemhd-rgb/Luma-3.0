@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Learning Review</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      label { display: block; margin: 0.25rem 0; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Learning Review</h1>
+      <nav>
+        <a href="/">Home</a>
+      </nav>
+    </header>
+
+    <section class="card">
+      <h2>Behavior Model</h2>
+      <div><strong>Writing style:</strong> {{ behavior.writing_style_json or {} }}</div>
+      <div><strong>Scheduling preferences:</strong> {{ behavior.scheduling_preferences_json or {} }}</div>
+      <div><strong>Response time norms:</strong> {{ behavior.response_time_norms_json or {} }}</div>
+      <div><strong>Common corrections:</strong> {{ behavior.common_corrections_json or {} }}</div>
+    </section>
+
+    <section class="card">
+      <h2>Improvement Goals</h2>
+      <form method="post" action="/learning/goals">
+        <label>Direction
+          <select name="direction">
+            <option value="positive">Positive</option>
+            <option value="negative">Negative</option>
+          </select>
+        </label>
+        <label>Description
+          <input type="text" name="description" required />
+        </label>
+        <label>Context
+          <input type="text" name="context" placeholder="customers" />
+        </label>
+        <button type="submit">Add Goal</button>
+      </form>
+      {% if goals %}
+        {% for goal in goals %}
+        <div class="card">
+          <div><strong>{{ goal.direction }}</strong> — {{ goal.description }}</div>
+          <div>Context: {{ goal.context or "—" }}</div>
+          <div>Status: {{ "active" if goal.active else "inactive" }}</div>
+          <form method="post" action="/learning/goals/{{ goal.id }}">
+            <label>Active
+              <select name="active">
+                <option value="true" {% if goal.active %}selected{% endif %}>Active</option>
+                <option value="false" {% if not goal.active %}selected{% endif %}>Inactive</option>
+              </select>
+            </label>
+            <button type="submit">Update</button>
+          </form>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p>No improvement goals yet.</p>
+      {% endif %}
+    </section>
+
+    {% if adjustments %}
+      {% for item in adjustments %}
+      <section class="card">
+        <h2>{{ item.what_changed }}</h2>
+        <div>Before: {{ item.before }}</div>
+        <div>After: {{ item.after }}</div>
+        <div>Frequency: {{ item.frequency }}</div>
+        <div>Status: {{ item.status }}</div>
+        <form method="post" action="/learning/{{ item.id }}">
+          <label>Status
+            <select name="status">
+              <option value="pending" {% if item.status == "pending" %}selected{% endif %}>Pending</option>
+              <option value="applied" {% if item.status == "applied" %}selected{% endif %}>Applied</option>
+              <option value="dismissed" {% if item.status == "dismissed" %}selected{% endif %}>Dismissed</option>
+            </select>
+          </label>
+          <button type="submit">Update</button>
+        </form>
+      </section>
+      {% endfor %}
+    {% else %}
+      <p>No learning adjustments yet.</p>
+    {% endif %}
+  </body>
+</html>

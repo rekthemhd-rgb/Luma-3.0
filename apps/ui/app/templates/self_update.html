@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Self Update</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
+      pre { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Self Update Manager</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      <h2>Deploy</h2>
+      <form method="post" action="/self-update/deploy">
+        <label>Version <input type="text" name="version" placeholder="v1.2.3" required></label>
+        <label>
+          <input type="checkbox" name="use_built_images_only" value="true">
+          Use built images only (skip git clean requirement)
+        </label>
+        <button type="submit">Request deploy approval</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Rollback</h2>
+      <form method="post" action="/self-update/rollback">
+        <label>Release ID <input type="number" name="release_id" required></label>
+        <button type="submit">Request rollback approval</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Releases</h2>
+      {% if releases %}
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Version</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th>Artifacts</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for release in releases %}
+          <tr>
+            <td>{{ release.id }}</td>
+            <td>{{ release.version }}</td>
+            <td>{{ release.status }}</td>
+            <td>{{ release.created_at }}</td>
+            <td><pre>{{ release.artifacts_json }}</pre></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No releases yet.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

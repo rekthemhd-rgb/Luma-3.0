@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Patch Review</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      pre { white-space: pre-wrap; background: #f7f7f7; padding: 1rem; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <h1>Patch Review</h1>
+    <p><a href="/improvements/tickets">Back to tickets</a></p>
+
+    <section class="card">
+      <h2>Patch Set {{ patch.id or "—" }}</h2>
+      <p>Status: {{ patch.status or "unknown" }}</p>
+      <h3>Diff</h3>
+      <pre>{{ patch.diff or "No diff captured." }}</pre>
+      <h3>Test Results</h3>
+      <pre>{{ patch.test_results_json or "No test results." }}</pre>
+    </section>
+  </body>
+</html>

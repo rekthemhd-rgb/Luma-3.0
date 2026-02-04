@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Improvements</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      textarea { width: 100%; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
+      .actions form { display: inline-block; margin-right: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Improvement Inbox</h1>
+    <p><a href="/">Back to dashboard</a> · <a href="/improvements/tickets">Ticket board</a></p>
+
+    <section class="card">
+      <h2>Capture Improvement</h2>
+      <form method="post" action="/improvements">
+        <label>Request</label>
+        <textarea name="text" rows="4" placeholder="Describe the improvement you want Atlas to handle." required></textarea>
+        <button type="submit">Capture</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Requests</h2>
+      {% if improvements %}
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Request</th>
+            <th>Status</th>
+            <th>Clarify</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in improvements %}
+          <tr>
+            <td>{{ item.id }}</td>
+            <td><pre>{{ item.text }}</pre></td>
+            <td>{{ item.status }}</td>
+            <td class="actions">
+              <form method="post" action="/improvements/{{ item.id }}/clarify">
+                <input type="text" name="title" placeholder="Ticket title (optional)" />
+                <textarea name="acceptance_criteria_md" rows="4" placeholder="Acceptance criteria (optional)"></textarea>
+                <button type="submit">Clarify → Ticket</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No improvement requests yet.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

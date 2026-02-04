@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Vault Folders</h1>
+
+  <section>
+    <h2>Create Folder Rule</h2>
+    <form method="post" action="/vault/folders">
+      <label>
+        Name
+        <input type="text" name="name" required>
+      </label>
+      <label>
+        Rule JSON
+        <textarea name="rule_json" rows="6" cols="80" placeholder='{"mime_types":["application/pdf"],"contains_keywords":["invoice"]}'></textarea>
+      </label>
+      <button type="submit">Create</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Existing Rules</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Rule</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for folder in folders %}
+          <tr>
+            <td>{{ folder.name }}</td>
+            <td><pre>{{ folder.rule_json | tojson(indent=2) }}</pre></td>
+            <td>
+              <form method="post" action="/vault/folders/{{ folder.id }}/delete">
+                <button type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="3">No folder rules yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Suggested Rules</h2>
+    <ul>
+      {% for proposal in proposals %}
+        <li>
+          <strong>{{ proposal.name }}</strong> — {{ proposal.reason }}
+          <pre>{{ proposal.rule_json | tojson(indent=2) }}</pre>
+        </li>
+      {% else %}
+        <li>No suggestions yet.</li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endblock %}

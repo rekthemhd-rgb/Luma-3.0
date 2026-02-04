@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Calls</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
+      code { background: #f6f6f6; padding: 0.1rem 0.3rem; border-radius: 4px; }
+      .actions form { display: inline-block; margin-right: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Call Center</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      <h2>Request Call</h2>
+      <form method="post" action="/calls">
+        <label>To Number <input type="text" name="to_number" placeholder="+15551234567" required /></label>
+        <label>Caller ID <input type="text" name="caller_id" placeholder="+15557654321" required /></label>
+        <button type="submit">Create Call</button>
+      </form>
+      {% if call_id %}
+      <p>Call record: <strong>{{ call_id }}</strong></p>
+      <p>Confirmation token: <code>{{ confirmation_token }}</code></p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Start Call</h2>
+      <form method="post" action="/calls/start">
+        <label>Call Record ID <input type="text" name="call_id" required /></label>
+        <label>Confirmation Token <input type="text" name="confirmation_token" required /></label>
+        <button type="submit">Start Call</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Call Policy</h2>
+      <form method="post" action="/calls/policy">
+        <label>VIP Numbers (comma-separated)
+          <input type="text" name="vip_numbers" value="{{ (policy.vip_numbers or []) | join(', ') }}" />
+        </label>
+        <label>Blocked Numbers (comma-separated)
+          <input type="text" name="blocked_numbers" value="{{ (policy.blocked_numbers or []) | join(', ') }}" />
+        </label>
+        <label>Office Hours JSON
+          <input type="text" name="office_hours" value='{{ policy.office_hours or {"start":"09:00","end":"18:00","days":[0,1,2,3,4]} }}' />
+        </label>
+        <label>Unknown Caller Action
+          <select name="unknown_action">
+            <option value="voicemail" {% if policy.unknown_action == "voicemail" %}selected{% endif %}>Voicemail</option>
+            <option value="callback" {% if policy.unknown_action == "callback" %}selected{% endif %}>Suggest callback</option>
+            <option value="schedule" {% if policy.unknown_action == "schedule" %}selected{% endif %}>Suggest meeting</option>
+            <option value="assistant" {% if policy.unknown_action == "assistant" %}selected{% endif %}>Atlas handles</option>
+          </select>
+        </label>
+        <label>Scheduling Permission (propose only)
+          <select name="scheduling_permission">
+            <option value="true" {% if policy.scheduling_permission %}selected{% endif %}>Enabled</option>
+            <option value="false" {% if not policy.scheduling_permission %}selected{% endif %}>Disabled</option>
+          </select>
+        </label>
+        <button type="submit">Save Policy</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Call Inbox</h2>
+      <h3>Missed or Declined</h3>
+      {% if missed_calls %}
+      <ul>
+        {% for call in missed_calls %}
+        <li>
+          <strong>{{ call.caller_id }}</strong> — {{ call.status }} ({{ call.routing_action or "unknown" }})
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>No missed calls.</p>
+      {% endif %}
+
+      <h3>Voicemail & Assistant-Handled</h3>
+      {% if voicemail_calls %}
+      <ul>
+        {% for call in voicemail_calls %}
+        <li>
+          <strong>{{ call.caller_id }}</strong> — {{ call.routing_action or "assistant" }}
+          {% if call.summary %}<div><em>{{ call.summary }}</em></div>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>No voicemail or assistant-handled calls.</p>
+      {% endif %}
+
+      <h3>Transcripts</h3>
+      {% if transcript_calls %}
+      <ul>
+        {% for call in transcript_calls %}
+        <li>
+          <strong>{{ call.caller_id }}</strong>
+          <div><em>{{ call.transcript }}</em></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>No transcripts recorded yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Recent Calls</h2>
+      {% if calls %}
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>To</th>
+            <th>Caller</th>
+            <th>Routing</th>
+            <th>Status</th>
+            <th>Consent</th>
+            <th>Transcript</th>
+            <th>Summary</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for call in calls %}
+          <tr>
+            <td>{{ call.id }}</td>
+            <td>{{ call.to_number }}</td>
+            <td>{{ call.caller_id }}</td>
+            <td>{{ call.routing_action or "—" }}</td>
+            <td>{{ call.status }}</td>
+            <td>{{ call.consent_note or "—" }}</td>
+            <td>{{ call.transcript or "—" }}</td>
+            <td>{{ call.summary or "—" }}</td>
+            <td class="actions">
+              <form method="post" action="/calls/{{ call.id }}/status">
+                <button type="submit">Refresh Status</button>
+              </form>
+              <form method="post" action="/calls/{{ call.id }}/transcript">
+                <button type="submit">Fetch Transcript</button>
+              </form>
+              <form method="post" action="/calls/{{ call.id }}/summary">
+                <button type="submit">Fetch Summary</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No call records yet.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

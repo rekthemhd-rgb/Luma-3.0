@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Backups</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
+      pre { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Backup Panel</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      <h2>Run Backup</h2>
+      <form method="post" action="/backup/run">
+        <button type="submit">Request backup approval</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Restore Backup</h2>
+      <form method="post" action="/backup/restore">
+        <label>Backup ID <input type="text" name="backup_id" required></label>
+        <button type="submit">Request restore approval</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Snapshots</h2>
+      {% if backups %}
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Backup ID</th>
+            <th>Path</th>
+            <th>Created</th>
+            <th>Metadata</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for backup in backups %}
+          <tr>
+            <td>{{ backup.id }}</td>
+            <td>{{ backup.backup_id }}</td>
+            <td><pre>{{ backup.path }}</pre></td>
+            <td>{{ backup.created_at }}</td>
+            <td><pre>{{ backup.metadata_json }}</pre></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No backups yet.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

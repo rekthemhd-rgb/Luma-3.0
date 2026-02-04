@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Approvals</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
+      textarea { width: 100%; }
+      .actions form { display: inline-block; margin-right: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Pending Approvals</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      {% if approvals %}
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Action</th>
+            <th>Summary</th>
+            <th>Payload</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for approval in approvals %}
+          <tr>
+            <td>{{ approval.id }}</td>
+            <td>{{ approval.action_type }}</td>
+            <td><pre>{{ approval.summary_md }}</pre></td>
+            <td><pre>{{ approval.action_payload_json }}</pre></td>
+            <td class="actions">
+              <form method="post" action="/approvals/{{ approval.id }}/approve">
+                <button type="submit">Approve</button>
+              </form>
+              <form method="post" action="/approvals/{{ approval.id }}/reject">
+                <textarea name="reason" rows="2" placeholder="Reason (optional)"></textarea>
+                <button type="submit">Reject</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No pending approvals.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

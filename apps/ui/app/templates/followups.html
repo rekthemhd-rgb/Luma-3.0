@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Follow-ups</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      label { display: block; margin: 0.25rem 0; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Follow-ups</h1>
+      <nav>
+        <a href="/">Home</a>
+      </nav>
+    </header>
+
+    {% if followups %}
+      {% for item in followups %}
+      <section class="card">
+        <h2>{{ item.suggested_action }}</h2>
+        <div>Due: {{ item.due_at }}</div>
+        <div>Status: {{ item.status }}</div>
+        <div>Priority: {{ item.priority }}</div>
+        <form method="post" action="/follow-ups/{{ item.id }}">
+          <label>Status
+            <select name="status">
+              <option value="open" {% if item.status == "open" %}selected{% endif %}>Open</option>
+              <option value="reminded" {% if item.status == "reminded" %}selected{% endif %}>Reminded</option>
+              <option value="completed" {% if item.status == "completed" %}selected{% endif %}>Completed</option>
+              <option value="dismissed" {% if item.status == "dismissed" %}selected{% endif %}>Dismissed</option>
+            </select>
+          </label>
+          <button type="submit">Update</button>
+        </form>
+      </section>
+      {% endfor %}
+    {% else %}
+      <p>No follow-ups yet.</p>
+    {% endif %}
+  </body>
+</html>

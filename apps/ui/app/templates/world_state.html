@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas World State</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      header { display: flex; justify-content: space-between; align-items: center; }
+      .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; }
+      .muted { color: #666; font-size: 0.9rem; }
+      ul { padding-left: 1.2rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Atlas World State</h1>
+      <nav>
+        <a href="/">Home</a>
+      </nav>
+    </header>
+
+    {% if snapshot %}
+    <p class="muted">Last update: {{ snapshot.ts }}</p>
+    <div class="grid">
+      <section class="card">
+        <h2>Location</h2>
+        {% if snapshot.location %}
+        <p>{{ snapshot.location.lat }}, {{ snapshot.location.lon }}</p>
+        <p class="muted">Accuracy: {{ snapshot.location.accuracy or "n/a" }} | Source: {{ snapshot.location.source }}</p>
+        {% else %}
+        <p class="muted">No recent location.</p>
+        {% endif %}
+        <p>Mobility mode: {{ snapshot.mobility_mode or "unknown" }}</p>
+      </section>
+
+      <section class="card">
+        <h2>Next Events</h2>
+        {% if snapshot.next_events %}
+        <ul>
+          {% for event in snapshot.next_events %}
+          <li>
+            <strong>{{ event.title }}</strong><br />
+            {{ event.start }}{% if event.location %} — {{ event.location }}{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No upcoming events.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Active Tasks</h2>
+        {% if snapshot.active_tasks %}
+        <ul>
+          {% for task in snapshot.active_tasks %}
+          <li>{{ task.name }} ({{ task.status }})</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No active tasks.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Incidents</h2>
+        {% if snapshot.open_incidents %}
+        <ul>
+          {% for incident in snapshot.open_incidents %}
+          <li>{{ incident.title }} ({{ incident.created_at }})</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No open incidents.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Smart Home</h2>
+        {% if snapshot.home_state_summary %}
+        <p>Total devices: {{ snapshot.home_state_summary.total_devices }}</p>
+        <p>Active devices: {{ snapshot.home_state_summary.active_devices }}</p>
+        {% if snapshot.home_state_summary.key_states %}
+        <ul>
+          {% for device in snapshot.home_state_summary.key_states %}
+          <li>{{ device.name }} — {{ device.state or "unknown" }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% else %}
+        <p class="muted">No smart home data.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Comms Summary</h2>
+        {% if snapshot.comms_summary %}
+        <p>Unread important emails: {{ snapshot.comms_summary.unread_important_emails }}</p>
+        <p>Missed calls: {{ snapshot.comms_summary.missed_calls }}</p>
+        {% if snapshot.comms_summary.last_call_at %}
+        <p class="muted">Last call: {{ snapshot.comms_summary.last_call_at }}</p>
+        {% endif %}
+        {% else %}
+        <p class="muted">No comms summary.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Market Summary</h2>
+        {% if snapshot.market_summary and snapshot.market_summary.watchlist %}
+        <ul>
+          {% for item in snapshot.market_summary.watchlist %}
+          <li>{{ item.symbol }} {% if item.delta is not none %}({{ item.delta }}){% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No watchlist data.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Derived Risks</h2>
+        {% if snapshot.derived_risks %}
+        <ul>
+          {% for risk in snapshot.derived_risks %}
+          <li>{{ risk }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No derived risks.</p>
+        {% endif %}
+      </section>
+    </div>
+    {% else %}
+    <p class="muted">World state not available.</p>
+    {% endif %}
+  </body>
+</html>

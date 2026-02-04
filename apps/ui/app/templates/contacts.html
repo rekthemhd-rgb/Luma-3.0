@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Contacts</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      label { display: block; margin: 0.25rem 0; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Contacts</h1>
+      <nav>
+        <a href="/">Home</a>
+      </nav>
+    </header>
+
+    {% if contacts %}
+      {% for contact in contacts %}
+      <section class="card">
+        <h2>{{ contact.name }}</h2>
+        <form method="post" action="/contacts/{{ contact.id }}">
+          <label>Name <input type="text" name="name" value="{{ contact.name }}" required /></label>
+          <label>Primary email <input type="email" name="primary_email" value="{{ contact.primary_email or '' }}" /></label>
+          <label>Company <input type="text" name="company" value="{{ contact.company or '' }}" /></label>
+          <label>Role <input type="text" name="role" value="{{ contact.role or '' }}" /></label>
+          <label>Relationship type
+            <input type="text" name="relationship_type" value="{{ contact.relationship_type }}" />
+          </label>
+          <label>Tone profile ID <input type="number" name="tone_profile_id" value="{{ contact.tone_profile_id or '' }}" /></label>
+          <button type="submit">Save</button>
+        </form>
+        {% if relationships[contact.id] %}
+        <h3>Relationships</h3>
+        <ul>
+          {% for rel in relationships[contact.id] %}
+          <li>{{ rel.context }} · Trust {{ rel.trust_level }} · {{ rel.communication_style }}</li>
+          {% if rel.notes %}<p>{{ rel.notes }}</p>{% endif %}
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </section>
+      {% endfor %}
+    {% else %}
+      <p>No contacts yet.</p>
+    {% endif %}
+  </body>
+</html>

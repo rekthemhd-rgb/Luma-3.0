@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Improvement Tickets</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      textarea, input[type="text"] { width: 100%; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
+      pre { white-space: pre-wrap; }
+      .actions form { display: inline-block; margin-right: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Ticket Board</h1>
+    <p><a href="/improvements">Improvement inbox</a></p>
+
+    <section class="card">
+      <h2>Tickets</h2>
+      {% if tickets %}
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Title</th>
+            <th>Status</th>
+            <th>Acceptance Criteria</th>
+            <th>DoD Checklist</th>
+            <th>Plan</th>
+            <th>Patch Set</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ticket in tickets %}
+          <tr>
+            <td>{{ ticket.id }}</td>
+            <td>{{ ticket.title }}</td>
+            <td>{{ ticket.status }}</td>
+            <td><pre>{{ ticket.acceptance_criteria_md }}</pre></td>
+            <td><pre>{{ ticket.dod_checklist_md }}</pre></td>
+            <td>
+              <pre>{{ ticket.plan_json or "No plan yet." }}</pre>
+              <form method="post" action="/improvements/tickets/{{ ticket.id }}/plan">
+                <button type="submit">Generate plan</button>
+              </form>
+            </td>
+            <td class="actions">
+              <form method="post" action="/improvements/tickets/{{ ticket.id }}/patches">
+                <label>Diff</label>
+                <textarea name="diff" rows="6" placeholder="Paste diff here" required></textarea>
+                <label>Test results (JSON or text)</label>
+                <textarea name="test_results_json" rows="3" placeholder='{"pytest":"ok"}'></textarea>
+                <button type="submit">Submit patch</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No tickets yet.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

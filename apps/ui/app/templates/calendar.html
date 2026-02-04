@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Calendar</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; }
+    </style>
+  </head>
+  <body>
+    <h1>Calendar (Week View)</h1>
+    <p><a href="/">Back to dashboard</a></p>
+
+    <section class="card">
+      <h2>Events</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Start</th>
+            <th>End</th>
+            <th>Location</th>
+            <th>Attendees</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for event in events %}
+          <tr>
+            <td>{{ event.title }}</td>
+            <td>{{ event.start }}</td>
+            <td>{{ event.end }}</td>
+            <td>{{ event.location or "" }}</td>
+            <td>{{ ", ".join(event.attendees) }}</td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="5">No events in this range.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Propose Times</h2>
+      <form method="post" action="/calendar/propose">
+        <label>Duration (minutes) <input type="number" name="duration" value="30" /></label>
+        <label>Window start <input type="text" name="window_start" value="{{ from }}" /></label>
+        <label>Window end <input type="text" name="window_end" value="{{ to }}" /></label>
+        <button type="submit">Find Free Slots</button>
+      </form>
+      {% if slots %}
+      <ul>
+        {% for slot in slots %}
+        <li>{{ slot.start }} → {{ slot.end }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+  </body>
+</html>

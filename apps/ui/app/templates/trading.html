@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Trading</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      header { display: flex; justify-content: space-between; align-items: center; }
+      nav a { margin-right: 0.75rem; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border-bottom: 1px solid #eee; padding: 0.5rem; text-align: left; }
+      .tag { padding: 0.2rem 0.5rem; border-radius: 4px; background: #f2f2f2; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Trading Decision Support</h1>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/approvals">Approvals</a>
+      </nav>
+    </header>
+
+    <section class="card">
+      <h2>Risk Controls</h2>
+      {% if config %}
+      <p>
+        <span class="tag">Max position size: {{ config.max_position_size }}</span>
+        <span class="tag">Max daily loss: {{ config.max_daily_loss }}</span>
+        <span class="tag">Max trades/day: {{ config.max_trades_per_day }}</span>
+        <span class="tag">Paper trading: {{ config.paper_trading_enabled }}</span>
+      </p>
+      {% endif %}
+      <form method="post" action="/trading/config">
+        <label>Max position size <input type="text" name="max_position_size" /></label>
+        <label>Max daily loss <input type="text" name="max_daily_loss" /></label>
+        <label>Max trades/day <input type="text" name="max_trades_per_day" /></label>
+        <label>Whitelist (comma-separated) <input type="text" name="instrument_whitelist" /></label>
+        <label>Paper trading
+          <select name="paper_trading_enabled">
+            <option value="true">true</option>
+            <option value="false">false</option>
+          </select>
+        </label>
+        <button type="submit">Update controls</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Watchlist</h2>
+      {% if watchlist.watchlist %}
+      <ul>
+        {% for item in watchlist.watchlist %}
+        <li>{{ item }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>No watchlist entries yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Trade Proposals</h2>
+      {% if proposals %}
+      <table>
+        <thead>
+          <tr>
+            <th>Instrument</th>
+            <th>Side</th>
+            <th>Size</th>
+            <th>Status</th>
+            <th>Confidence</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for proposal in proposals %}
+          <tr>
+            <td>{{ proposal.instrument }}</td>
+            <td>{{ proposal.side }}</td>
+            <td>{{ proposal.size }}</td>
+            <td>{{ proposal.status }}</td>
+            <td>{{ proposal.confidence }}</td>
+            <td>
+              <form method="post" action="/trading/proposals/{{ proposal.id }}/request-approval">
+                <button type="submit">Approve trade</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No proposals yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Executions &amp; P&amp;L</h2>
+      {% if executions %}
+      <table>
+        <thead>
+          <tr>
+            <th>Proposal</th>
+            <th>Status</th>
+            <th>Paper</th>
+            <th>Realized P&amp;L</th>
+            <th>Placed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for execution in executions %}
+          <tr>
+            <td>{{ execution.proposal_id }}</td>
+            <td>{{ execution.status }}</td>
+            <td>{{ execution.paper }}</td>
+            <td>{{ execution.realized_pnl or 0 }}</td>
+            <td>{{ execution.placed_at or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No executions yet.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

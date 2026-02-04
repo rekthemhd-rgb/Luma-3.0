@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atlas Diagnostics</title>
+    <style>
+      body {
+        font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        background: #0b1220;
+        color: #f8fbff;
+        margin: 0;
+        padding: 2rem 3rem;
+      }
+
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 2rem;
+      }
+
+      header a {
+        color: #5ee1ff;
+        text-decoration: none;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1.5rem;
+      }
+
+      .card {
+        background: #111b2c;
+        border: 1px solid rgba(159, 179, 209, 0.2);
+        border-radius: 18px;
+        padding: 1.2rem 1.4rem;
+      }
+
+      .card h2 {
+        margin-top: 0;
+        font-size: 1.1rem;
+        color: #5ee1ff;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      .row {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 0.6rem;
+        font-size: 1rem;
+      }
+
+      .status-ok {
+        color: #7fffb0;
+      }
+
+      .status-bad {
+        color: #ff7a7a;
+      }
+
+      .status-warn {
+        color: #fbbf24;
+      }
+
+      .note {
+        color: #9fb3d1;
+        font-size: 0.95rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>System Diagnostics</h1>
+        <div class="note">Generated at {{ diagnostics.generated_at or "--" }}</div>
+      </div>
+      <a href="/">Back</a>
+    </header>
+
+    {% if status %}
+    <p class="status-bad">Diagnostics unavailable (HTTP {{ status }}).</p>
+    {% endif %}
+
+    <div class="grid">
+      <section class="card">
+        <h2>Service Health</h2>
+        <div class="row">
+          <span>API</span>
+          <span class="status-ok">ok</span>
+        </div>
+        <div class="row">
+          <span>Database</span>
+          {% if diagnostics.service_health and diagnostics.service_health.database and diagnostics.service_health.database.ok %}
+          <span class="status-ok">ok</span>
+          {% else %}
+          <span class="status-bad">error</span>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Connectors</h2>
+        {% set connectors = diagnostics.connectors or {} %}
+        <div class="row"><span>Google</span><span class="{{ 'status-ok' if connectors.google else 'status-bad' }}">{{ 'configured' if connectors.google else 'missing' }}</span></div>
+        <div class="row"><span>Home Assistant</span><span class="{{ 'status-ok' if connectors.home_assistant else 'status-bad' }}">{{ 'configured' if connectors.home_assistant else 'missing' }}</span></div>
+        <div class="row"><span>Alexa</span><span class="{{ 'status-ok' if connectors.alexa else 'status-bad' }}">{{ 'configured' if connectors.alexa else 'missing' }}</span></div>
+        <div class="row"><span>Maps</span><span class="{{ 'status-ok' if connectors.maps else 'status-bad' }}">{{ connectors.maps_provider or 'none' }}</span></div>
+        <div class="row"><span>Broker</span><span class="{{ 'status-ok' if connectors.broker else 'status-bad' }}">{{ 'configured' if connectors.broker else 'missing' }}</span></div>
+        <div class="note">Missing: {{ diagnostics.missing | join(', ') if diagnostics.missing else 'none' }}</div>
+      </section>
+
+      <section class="card">
+        <h2>Devices</h2>
+        {% set devices = diagnostics.device_tokens or {} %}
+        <div class="row"><span>Tokens</span><span>{{ devices.count or 0 }}</span></div>
+        <div class="row"><span>Devices</span><span>{{ devices.devices or 0 }}</span></div>
+      </section>
+
+      <section class="card">
+        <h2>Wakeword</h2>
+        {% set wakeword = diagnostics.wakeword or {} %}
+        <div class="row"><span>Window</span><span>{{ wakeword.window_seconds or 0 }}s</span></div>
+        {% set wake_devices = wakeword.devices or [] %}
+        {% if wake_devices %}
+          {% for device in wake_devices %}
+            <div class="note">
+              Device {{ device.device_id or 'unknown' }}:
+              {{ device.wake_events or 0 }} wakes,
+              {{ device.misses or 0 }} misses,
+              {{ device.false_positives or 0 }} false positives,
+              avg {{ device.average_latency_ms or '--' }} ms.
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="note">No wakeword events recorded yet.</div>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Rate Limiting</h2>
+        {% set rate = diagnostics.rate_limiting or {} %}
+        <div class="row"><span>Enabled</span><span class="{{ 'status-ok' if rate.enabled else 'status-warn' }}">{{ 'on' if rate.enabled else 'off' }}</span></div>
+        <div class="row"><span>Backend</span><span>{{ rate.backend or 'unknown' }}</span></div>
+      </section>
+
+      <section class="card">
+        <h2>Retention</h2>
+        {% set retention = diagnostics.retention or {} %}
+        <div class="row"><span>Auto purge</span><span class="{{ 'status-ok' if retention.active else 'status-warn' }}">{{ 'enabled' if retention.active else 'disabled' }}</span></div>
+        <div class="row"><span>Transcripts</span><span>{{ retention.retention_days_transcripts or '--' }} days</span></div>
+        <div class="row"><span>Summaries</span><span>{{ retention.retention_days_summaries or '--' }} days</span></div>
+        <div class="row"><span>Vision observations</span><span>{{ retention.retention_days_vision_observations or '--' }} days</span></div>
+        <div class="row"><span>Vision snapshots</span><span>{{ retention.retention_days_vision_snapshots or '--' }} days</span></div>
+      </section>
+    </div>
+  </body>
+</html>

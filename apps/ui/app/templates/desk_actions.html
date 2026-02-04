@@ -1,0 +1,43 @@
+<div class="panel-heading">
+  <h2>Quick Actions</h2>
+  <p class="panel-subtitle">Designed for voice first, clicks second.</p>
+</div>
+{% if scenes_warning %}
+<p class="panel-warning">{{ scenes_warning }}</p>
+{% endif %}
+<div class="action-section">
+  <div class="action-title">Scenes</div>
+  <div class="action-grid">
+    {% for scene in scenes[:6] %}
+    <form method="post" action="/desk/scene" class="action-form">
+      <input type="hidden" name="entity_id" value="{{ scene.entity_id }}" />
+      <button type="submit" class="action-button">{{ scene.name or scene.entity_id }}</button>
+    </form>
+    {% endfor %}
+    {% if not scenes %}
+    <div class="empty-state">No scenes available.</div>
+    {% endif %}
+  </div>
+</div>
+<div class="action-section">
+  <div class="action-title">Atlas</div>
+  <div class="action-grid atlas-actions">
+    <form method="post" action="/desk/action" class="action-form">
+      <input type="hidden" name="command" value="start capture" />
+      <button type="submit" class="action-button">Start Capture</button>
+    </form>
+    <form method="post" action="/desk/action" class="action-form">
+      <input type="hidden" name="command" value="start desk vision" />
+      <button type="submit" class="action-button">Start Desk Vision</button>
+    </form>
+    <form method="post" action="/desk/action" class="action-form">
+      <input type="hidden" name="command" value="what's on the desk" />
+      <button type="submit" class="action-button">What's on the Desk?</button>
+    </form>
+    <form method="post" action="/desk/action" class="action-form">
+      <input type="hidden" name="command" value="read text on the desk" />
+      <button type="submit" class="action-button">Read Desk Text</button>
+    </form>
+  </div>
+</div>
+<div class="action-hint">Voice examples: “Atlas, start desk vision.”</div>
