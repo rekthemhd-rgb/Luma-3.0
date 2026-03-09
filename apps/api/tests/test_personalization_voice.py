@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_personalization_voice.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_personalization_voice.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -33,7 +37,7 @@ def test_voice_personalization_goal_creation():
             headers=headers,
             json={
                 "session_id": session_id,
-                "text": "Atlas, das war zu hart – künftig sachlicher bei Kunden.",
+                "text": "Jarvis, das war zu hart – künftig sachlicher bei Kunden.",
                 "channel": "voice",
                 "push_to_talk": True,
             },
@@ -49,3 +53,4 @@ def test_voice_personalization_goal_creation():
         directions = {goal["direction"] for goal in data}
         assert "positive" in directions
         assert "negative" in directions
+

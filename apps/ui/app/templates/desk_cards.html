@@ -2,13 +2,33 @@
   <h2>Live Cards</h2>
   <p class="panel-subtitle">Events, alerts, and approvals that need attention.</p>
 </div>
+{% if approval_feedback == "pc_fallback_recovered" %}
+<p class="panel-warning">PC fallback recovered. Ask-first lock cleared.</p>
+{% elif approval_feedback == "pc_action_executed" %}
+<p class="panel-warning">PC action executed.</p>
+{% elif approval_feedback == "pc_plan_executed" %}
+<p class="panel-warning">PC plan executed.</p>
+{% elif approval_feedback == "rejected" %}
+<p class="panel-warning">Approval rejected.</p>
+{% elif approval_feedback and approval_feedback.startswith("api_error_") %}
+<p class="panel-warning">Approval execution failed ({{ approval_feedback }}).</p>
+{% endif %}
 {% if approvals %}
 <div class="approval-stack">
   {% for approval in approvals[:4] %}
   <article class="approval-card">
     <div class="approval-title">Approval needed</div>
     <div class="approval-summary">{{ approval.summary_md }}</div>
-    <div class="approval-meta">#{{ approval.id }} · {{ approval.action_type }}</div>
+    <div class="approval-meta">#{{ approval.id }} - {{ approval.action_type }}</div>
+    <div class="approval-actions" style="display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:0.5rem; margin-top:0.55rem;">
+      <form method="post" action="/approvals/{{ approval.id }}/approve{% if token %}?device_token={{ token }}{% endif %}" hx-post="/approvals/{{ approval.id }}/approve{% if token %}?device_token={{ token }}{% endif %}" hx-target="closest section" hx-swap="innerHTML">
+        <button type="submit" class="action-button" style="min-height:2.8rem; font-size:1rem;">Approve</button>
+      </form>
+      <form method="post" action="/approvals/{{ approval.id }}/reject{% if token %}?device_token={{ token }}{% endif %}" hx-post="/approvals/{{ approval.id }}/reject{% if token %}?device_token={{ token }}{% endif %}" hx-target="closest section" hx-swap="innerHTML">
+        <input type="hidden" name="reason" value="desk_reject" />
+        <button type="submit" class="action-button" style="min-height:2.8rem; font-size:1rem;">Reject</button>
+      </form>
+    </div>
   </article>
   {% endfor %}
 </div>

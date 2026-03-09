@@ -50,8 +50,8 @@ def ensure_default_tone_profile(session, user_id: int) -> models.ToneProfile:
             "closing_templates_en": ["Best regards,", "Thanks,", "Kind regards,"],
             "closing_templates_de": ["Viele Grüße,", "Danke,", "Mit freundlichen Grüßen,"],
             "forbidden_phrases": ["ASAP"],
-            "signature_template_en": "Best,\nAtlas",
-            "signature_template_de": "Viele Grüße\nAtlas",
+            "signature_template_en": "Best,\nJarvis",
+            "signature_template_de": "Viele Grüße\nJarvis",
         },
     )
     session.add(profile)
@@ -142,7 +142,7 @@ def compose_message(
     rules = tone_profile.rules_json or {}
     greetings = _select_templates(rules, "greeting_templates", language, ["Hello {name},"])
     closings = _select_templates(rules, "closing_templates", language, ["Best regards,"])
-    signature = _select_template(rules, "signature_template", language, "Best,\nAtlas")
+    signature = _select_template(rules, "signature_template", language, "Best,\nJarvis")
 
     if variant == "direct":
         greeting = greetings[-1].format(name=recipient_name or "there")
@@ -339,3 +339,4 @@ def _preferred_language(work_style: models.WorkStyleProfile | None) -> str | Non
         return None
     prefs = work_style.language_preference_json or {}
     return prefs.get("default") or prefs.get("preferred")
+

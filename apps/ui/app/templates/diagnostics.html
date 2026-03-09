@@ -3,158 +3,260 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Atlas Diagnostics</title>
-    <style>
-      body {
-        font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        background: #0b1220;
-        color: #f8fbff;
-        margin: 0;
-        padding: 2rem 3rem;
-      }
-
-      header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 2rem;
-      }
-
-      header a {
-        color: #5ee1ff;
-        text-decoration: none;
-      }
-
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 1.5rem;
-      }
-
-      .card {
-        background: #111b2c;
-        border: 1px solid rgba(159, 179, 209, 0.2);
-        border-radius: 18px;
-        padding: 1.2rem 1.4rem;
-      }
-
-      .card h2 {
-        margin-top: 0;
-        font-size: 1.1rem;
-        color: #5ee1ff;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-      }
-
-      .row {
-        display: flex;
-        justify-content: space-between;
-        margin-bottom: 0.6rem;
-        font-size: 1rem;
-      }
-
-      .status-ok {
-        color: #7fffb0;
-      }
-
-      .status-bad {
-        color: #ff7a7a;
-      }
-
-      .status-warn {
-        color: #fbbf24;
-      }
-
-      .note {
-        color: #9fb3d1;
-        font-size: 0.95rem;
-      }
-    </style>
+    <title>Jarvis Diagnostics</title>
+    {% include "hud_style.html" %}
   </head>
   <body>
-    <header>
-      <div>
-        <h1>System Diagnostics</h1>
-        <div class="note">Generated at {{ diagnostics.generated_at or "--" }}</div>
+    <div class="hud-shell scanline">
+      <header class="hud-header">
+        <div>
+          <h1 class="hud-title">System Diagnostics</h1>
+          <div class="hud-subtitle">Generated at {{ diagnostics.generated_at or "--" }}</div>
+        </div>
+        <nav class="hud-nav">
+          <a href="/">Overview</a>
+          <a href="/approvals">Approvals</a>
+          <a href="/devices">Devices</a>
+          <a href="/diagnostics">Diagnostics</a>
+        </nav>
+      </header>
+
+      {% if status %}
+      <div class="hud-panel">
+        <div class="status-pill error">Diagnostics unavailable (HTTP {{ status }})</div>
       </div>
-      <a href="/">Back</a>
-    </header>
+      {% endif %}
+      {% if adaptive_apply == "ok" %}
+      <div class="hud-panel">
+        <div class="status-pill ok">Adaptive policy recommendation applied.</div>
+      </div>
+      {% elif adaptive_apply == "noop" %}
+      <div class="hud-panel">
+        <div class="status-pill">Adaptive policy unchanged (no applicable recommendation).</div>
+      </div>
+      {% elif adaptive_apply == "error" %}
+      <div class="hud-panel">
+        <div class="status-pill error">Adaptive policy apply failed.</div>
+      </div>
+      {% elif adaptive_apply == "reset_ok" %}
+      <div class="hud-panel">
+        <div class="status-pill ok">Adaptive policy runtime overrides reset.</div>
+      </div>
+      {% elif adaptive_apply == "reset_error" %}
+      <div class="hud-panel">
+        <div class="status-pill error">Adaptive policy reset failed.</div>
+      </div>
+      {% elif adaptive_apply == "review_queued" %}
+      <div class="hud-panel">
+        <div class="status-pill ok">Adaptive policy auto-review has been queued.</div>
+      </div>
+      {% elif adaptive_apply == "review_disabled" %}
+      <div class="hud-panel">
+        <div class="status-pill">Adaptive policy auto-review queue is disabled in this environment.</div>
+      </div>
+      {% elif adaptive_apply == "review_error" %}
+      <div class="hud-panel">
+        <div class="status-pill error">Adaptive policy auto-review trigger failed.</div>
+      </div>
+      {% elif adaptive_apply == "pc_fallback_reset_ok" %}
+      <div class="hud-panel">
+        <div class="status-pill ok">PC control fallback state reset.</div>
+      </div>
+      {% elif adaptive_apply == "pc_fallback_reset_error" %}
+      <div class="hud-panel">
+        <div class="status-pill error">PC control fallback reset failed.</div>
+      </div>
+      {% endif %}
 
-    {% if status %}
-    <p class="status-bad">Diagnostics unavailable (HTTP {{ status }}).</p>
-    {% endif %}
-
-    <div class="grid">
-      <section class="card">
-        <h2>Service Health</h2>
-        <div class="row">
-          <span>API</span>
-          <span class="status-ok">ok</span>
-        </div>
-        <div class="row">
-          <span>Database</span>
-          {% if diagnostics.service_health and diagnostics.service_health.database and diagnostics.service_health.database.ok %}
-          <span class="status-ok">ok</span>
-          {% else %}
-          <span class="status-bad">error</span>
-          {% endif %}
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Connectors</h2>
-        {% set connectors = diagnostics.connectors or {} %}
-        <div class="row"><span>Google</span><span class="{{ 'status-ok' if connectors.google else 'status-bad' }}">{{ 'configured' if connectors.google else 'missing' }}</span></div>
-        <div class="row"><span>Home Assistant</span><span class="{{ 'status-ok' if connectors.home_assistant else 'status-bad' }}">{{ 'configured' if connectors.home_assistant else 'missing' }}</span></div>
-        <div class="row"><span>Alexa</span><span class="{{ 'status-ok' if connectors.alexa else 'status-bad' }}">{{ 'configured' if connectors.alexa else 'missing' }}</span></div>
-        <div class="row"><span>Maps</span><span class="{{ 'status-ok' if connectors.maps else 'status-bad' }}">{{ connectors.maps_provider or 'none' }}</span></div>
-        <div class="row"><span>Broker</span><span class="{{ 'status-ok' if connectors.broker else 'status-bad' }}">{{ 'configured' if connectors.broker else 'missing' }}</span></div>
-        <div class="note">Missing: {{ diagnostics.missing | join(', ') if diagnostics.missing else 'none' }}</div>
-      </section>
-
-      <section class="card">
-        <h2>Devices</h2>
-        {% set devices = diagnostics.device_tokens or {} %}
-        <div class="row"><span>Tokens</span><span>{{ devices.count or 0 }}</span></div>
-        <div class="row"><span>Devices</span><span>{{ devices.devices or 0 }}</span></div>
-      </section>
-
-      <section class="card">
-        <h2>Wakeword</h2>
-        {% set wakeword = diagnostics.wakeword or {} %}
-        <div class="row"><span>Window</span><span>{{ wakeword.window_seconds or 0 }}s</span></div>
-        {% set wake_devices = wakeword.devices or [] %}
-        {% if wake_devices %}
-          {% for device in wake_devices %}
-            <div class="note">
-              Device {{ device.device_id or 'unknown' }}:
-              {{ device.wake_events or 0 }} wakes,
-              {{ device.misses or 0 }} misses,
-              {{ device.false_positives or 0 }} false positives,
-              avg {{ device.average_latency_ms or '--' }} ms.
+      <div class="hud-grid">
+        <section class="hud-panel">
+          <h2>Service Health</h2>
+          <div class="hud-tile">
+            <div class="hud-tile-label">API</div>
+            <div class="hud-tile-value">ok</div>
+          </div>
+          <div class="hud-tile" style="margin-top:10px;">
+            <div class="hud-tile-label">Database</div>
+            <div class="hud-tile-value">
+              {% if diagnostics.service_health and diagnostics.service_health.database and diagnostics.service_health.database.ok %}
+              ok
+              {% else %}
+              error
+              {% endif %}
             </div>
-          {% endfor %}
-        {% else %}
-          <div class="note">No wakeword events recorded yet.</div>
-        {% endif %}
-      </section>
+          </div>
+        </section>
 
-      <section class="card">
-        <h2>Rate Limiting</h2>
-        {% set rate = diagnostics.rate_limiting or {} %}
-        <div class="row"><span>Enabled</span><span class="{{ 'status-ok' if rate.enabled else 'status-warn' }}">{{ 'on' if rate.enabled else 'off' }}</span></div>
-        <div class="row"><span>Backend</span><span>{{ rate.backend or 'unknown' }}</span></div>
-      </section>
+        <section class="hud-panel">
+          <h2>Connectors</h2>
+          {% set connectors = diagnostics.connectors or {} %}
+          <div class="hud-tile"><div class="hud-tile-label">Google</div><div class="hud-tile-value">{{ 'configured' if connectors.google else 'missing' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Home Assistant</div><div class="hud-tile-value">{{ 'configured' if connectors.home_assistant else 'missing' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Alexa</div><div class="hud-tile-value">{{ 'configured' if connectors.alexa else 'missing' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Maps</div><div class="hud-tile-value">{{ connectors.maps_provider or 'none' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Broker</div><div class="hud-tile-value">{{ 'configured' if connectors.broker else 'missing' }}</div></div>
+          <p class="hud-subtitle">Missing: {{ diagnostics.missing | join(', ') if diagnostics.missing else 'none' }}</p>
+        </section>
 
-      <section class="card">
-        <h2>Retention</h2>
-        {% set retention = diagnostics.retention or {} %}
-        <div class="row"><span>Auto purge</span><span class="{{ 'status-ok' if retention.active else 'status-warn' }}">{{ 'enabled' if retention.active else 'disabled' }}</span></div>
-        <div class="row"><span>Transcripts</span><span>{{ retention.retention_days_transcripts or '--' }} days</span></div>
-        <div class="row"><span>Summaries</span><span>{{ retention.retention_days_summaries or '--' }} days</span></div>
-        <div class="row"><span>Vision observations</span><span>{{ retention.retention_days_vision_observations or '--' }} days</span></div>
-        <div class="row"><span>Vision snapshots</span><span>{{ retention.retention_days_vision_snapshots or '--' }} days</span></div>
-      </section>
+        <section class="hud-panel">
+          <h2>Devices</h2>
+          {% set devices = diagnostics.device_tokens or {} %}
+          <div class="hud-tile"><div class="hud-tile-label">Tokens</div><div class="hud-tile-value">{{ devices.count or 0 }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Devices</div><div class="hud-tile-value">{{ devices.devices or 0 }}</div></div>
+        </section>
+
+        <section class="hud-panel">
+          <h2>Wakeword</h2>
+          {% set wakeword = diagnostics.wakeword or {} %}
+          <div class="hud-tile"><div class="hud-tile-label">Window</div><div class="hud-tile-value">{{ wakeword.window_seconds or 0 }}s</div></div>
+          {% set wake_devices = wakeword.devices or [] %}
+          {% if wake_devices %}
+            {% for device in wake_devices %}
+              <p class="hud-subtitle">
+                Device {{ device.device_id or 'unknown' }}:
+                {{ device.wake_events or 0 }} wakes,
+                {{ device.misses or 0 }} misses,
+                {{ device.false_positives or 0 }} false positives,
+                avg {{ device.average_latency_ms or '--' }} ms.
+              </p>
+            {% endfor %}
+          {% else %}
+            <p class="hud-subtitle">No wakeword events recorded yet.</p>
+          {% endif %}
+        </section>
+
+        <section class="hud-panel">
+          <h2>PC Control</h2>
+          {% set pc = diagnostics.pc_control or {} %}
+          <div class="hud-tile"><div class="hud-tile-label">Configured</div><div class="hud-tile-value">{{ 'yes' if pc.configured else 'no' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Agent Reachable</div><div class="hud-tile-value">
+            {% if pc.agent_reachable is sameas true %}yes{% elif pc.agent_reachable is sameas false %}no{% else %}n/a{% endif %}
+          </div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Agent Status</div><div class="hud-tile-value">{{ pc.agent_status_code or '--' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Plan max steps</div><div class="hud-tile-value">{{ pc.plan_max_steps or '--' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Rate limit</div><div class="hud-tile-value">{{ pc.request_rate_limit_count or '--' }}/{{ pc.request_rate_window_seconds or '--' }}s</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Daily cap</div><div class="hud-tile-value">{{ pc.daily_max_requests or '--' }}/day</div></div>
+          {% set pc_fallback = pc.fallback or {} %}
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Fallback ask-first</div><div class="hud-tile-value">{{ 'active' if pc_fallback.fallback_active else 'inactive' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Fallback failures</div><div class="hud-tile-value">{{ pc_fallback.failure_count or 0 }}/{{ pc_fallback.failure_threshold or '--' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Fallback lock level</div><div class="hud-tile-value">{{ pc_fallback.lock_level or 0 }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Fallback lock remaining</div><div class="hud-tile-value">{{ pc_fallback.lock_remaining_seconds or 0 }}s</div></div>
+          <p class="hud-subtitle">Allowed actions: {{ (pc.plan_allowed_actions or []) | join(', ') if pc.plan_allowed_actions else 'none' }}</p>
+          {% if pc.agent_error %}
+            <p class="hud-subtitle">Agent error: {{ pc.agent_error }}</p>
+          {% endif %}
+          <form method="post" action="/diagnostics/pc-control/fallback/reset" style="margin-top:8px;">
+            <button type="submit">Reset PC Fallback Lock</button>
+          </form>
+        </section>
+
+        <section class="hud-panel">
+          <h2>Rate Limiting</h2>
+          {% set rate = diagnostics.rate_limiting or {} %}
+          <div class="hud-tile"><div class="hud-tile-label">Enabled</div><div class="hud-tile-value">{{ 'on' if rate.enabled else 'off' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Backend</div><div class="hud-tile-value">{{ rate.backend or 'unknown' }}</div></div>
+        </section>
+
+        <section class="hud-panel">
+          <h2>Retention</h2>
+          {% set retention = diagnostics.retention or {} %}
+          <div class="hud-tile"><div class="hud-tile-label">Auto purge</div><div class="hud-tile-value">{{ 'enabled' if retention.active else 'disabled' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Transcripts</div><div class="hud-tile-value">{{ retention.retention_days_transcripts or '--' }} days</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Summaries</div><div class="hud-tile-value">{{ retention.retention_days_summaries or '--' }} days</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Vision observations</div><div class="hud-tile-value">{{ retention.retention_days_vision_observations or '--' }} days</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Vision snapshots</div><div class="hud-tile-value">{{ retention.retention_days_vision_snapshots or '--' }} days</div></div>
+        </section>
+
+        <section class="hud-panel">
+          <h2>Autonomy Readiness</h2>
+          {% set readiness = diagnostics.autonomy_operational_readiness or {} %}
+          {% set kpis = readiness.kpis or {} %}
+          {% set gates = readiness.release_gates or {} %}
+          {% set alerts = readiness.alerts or [] %}
+          {% set tuning = readiness.adaptive_tuning or {} %}
+          {% set review = readiness.adaptive_auto_review or {} %}
+          <div class="hud-tile"><div class="hud-tile-label">Window</div><div class="hud-tile-value">{{ kpis.window_hours or 24 }}h</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Failed actions</div><div class="hud-tile-value">{{ kpis.failed_actions or 0 }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Unnecessary questions</div><div class="hud-tile-value">{{ kpis.unnecessary_questions or 0 }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Time saved</div><div class="hud-tile-value">{{ kpis.time_saved_minutes or 0 }} min</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Usage rate</div><div class="hud-tile-value">{{ kpis.usage_rate_per_hour or 0 }}/h</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Adaptive forced ask (24h)</div><div class="hud-tile-value">{{ kpis.implicit_policy_adaptive_forced_ask_24h or 0 }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Uncertain forced ask (24h)</div><div class="hud-tile-value">{{ kpis.implicit_policy_uncertain_forced_ask_24h or 0 }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Adaptive policy</div><div class="hud-tile-value">{{ 'enabled' if kpis.adaptive_policy_enabled else 'disabled' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Delta threshold</div><div class="hud-tile-value">{{ kpis.adaptive_policy_delta_threshold or '--' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Auto review</div><div class="hud-tile-value">{{ review.status or 'n/a' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Review profile</div><div class="hud-tile-value">{{ review.target_profile or 'n/a' }}</div></div>
+          <div class="hud-tile" style="margin-top:8px;"><div class="hud-tile-label">Review confidence</div><div class="hud-tile-value">{{ review.confidence or 0 }}</div></div>
+          <p class="hud-subtitle">Last auto-review: {{ review.reviewed_at or 'not yet recorded' }}</p>
+          <div style="margin-top:10px;">
+            <span class="status-pill {{ 'ok' if gates.pass else 'error' }}">
+              Release gate: {{ 'pass' if gates.pass else 'blocked' }}
+            </span>
+          </div>
+          {% if tuning %}
+            <p class="hud-subtitle">Adaptive tuning target: {{ tuning.target_profile or 'balanced' }} (confidence {{ tuning.confidence or 0 }}).</p>
+            <p class="hud-subtitle">{{ tuning.reason or '' }}</p>
+            {% set recommended = tuning.recommended_env or {} %}
+            <p class="hud-subtitle">
+              Suggested ENV:
+              JARVIS_ADAPTIVE_POLICY_ENABLED={{ recommended.JARVIS_ADAPTIVE_POLICY_ENABLED or 'true' }},
+              JARVIS_ADAPTIVE_POLICY_DELTA_THRESHOLD={{ recommended.JARVIS_ADAPTIVE_POLICY_DELTA_THRESHOLD or '-0.1' }}
+            </p>
+            <div class="hud-tile" style="margin-top:8px;">
+              <div class="hud-tile-label">ENV Override</div>
+              <pre id="adaptive-env-snippet" style="margin:6px 0 0 0; white-space:pre-wrap;">JARVIS_ADAPTIVE_POLICY_ENABLED={{ recommended.JARVIS_ADAPTIVE_POLICY_ENABLED or 'true' }}
+JARVIS_ADAPTIVE_POLICY_DELTA_THRESHOLD={{ recommended.JARVIS_ADAPTIVE_POLICY_DELTA_THRESHOLD or '-0.1' }}</pre>
+              <button id="copy-adaptive-env" type="button" style="margin-top:8px;">Copy</button>
+              <form method="post" action="/diagnostics/adaptive-policy/apply" style="margin-top:8px;">
+                <button type="submit">Apply Recommendation</button>
+              </form>
+              <form method="post" action="/diagnostics/adaptive-policy/reset" style="margin-top:8px;">
+                <button type="submit">Reset Override</button>
+              </form>
+              <form method="post" action="/diagnostics/adaptive-policy/review-now" style="margin-top:8px;">
+                <button type="submit">Run Auto-Review Now</button>
+              </form>
+              <span id="copy-adaptive-env-status" class="hud-subtitle" style="margin-left:8px;"></span>
+            </div>
+          {% endif %}
+          {% if alerts %}
+            <p class="hud-subtitle">Alerts: {{ alerts | join(', ') }}</p>
+          {% else %}
+            <p class="hud-subtitle">Alerts: none</p>
+          {% endif %}
+        </section>
+      </div>
     </div>
+    <script>
+      (function () {
+        var btn = document.getElementById("copy-adaptive-env");
+        var snippet = document.getElementById("adaptive-env-snippet");
+        var status = document.getElementById("copy-adaptive-env-status");
+        if (!btn || !snippet) return;
+        btn.addEventListener("click", function () {
+          var text = snippet.textContent || "";
+          if (!text) return;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              if (status) status.textContent = "Copied";
+            }).catch(function () {
+              if (status) status.textContent = "Copy failed";
+            });
+            return;
+          }
+          try {
+            var area = document.createElement("textarea");
+            area.value = text;
+            document.body.appendChild(area);
+            area.select();
+            document.execCommand("copy");
+            document.body.removeChild(area);
+            if (status) status.textContent = "Copied";
+          } catch (_err) {
+            if (status) status.textContent = "Copy failed";
+          }
+        });
+      })();
+    </script>
   </body>
 </html>

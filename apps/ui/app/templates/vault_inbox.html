@@ -12,13 +12,22 @@
   </head>
   <body>
     <header>
-      <h1>Atlas Knowledge Vault - Inbox</h1>
+      <h1>Jarvis Knowledge Vault - Inbox</h1>
       <nav>
         <a href="/">Home</a>
         <a href="/vault/library">Library</a>
         <a href="/vault/folders">Folders</a>
       </nav>
     </header>
+
+    <section>
+      <h2>Upload to Inbox</h2>
+      <form method="post" action="/vault/upload" enctype="multipart/form-data">
+        <input type="file" name="file" required />
+        <button type="submit">Upload</button>
+      </form>
+    </section>
+
     <table>
       <thead>
         <tr>
@@ -47,3 +56,4 @@
     </table>
   </body>
 </html>
+

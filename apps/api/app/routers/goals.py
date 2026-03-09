@@ -10,7 +10,7 @@ from libs.core.planner import plan_goal
 from libs.core.schemas import GoalCreate, TaskRead
 
 from ..celery_app import celery_app
-from ..deps import enforce_kill_switch, get_db, require_roles
+from ..deps import get_db, require_roles
 
 router = APIRouter(prefix="/goals", tags=["goals"])
 
@@ -20,7 +20,6 @@ def create_goal(
     payload: GoalCreate,
     session: Session = Depends(get_db),
     user: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
-    __: None = Depends(enforce_kill_switch),
 ):
     goal_type = payload.goal_type.value
     memory_query = payload.payload.get("memory_query")
@@ -52,7 +51,8 @@ def create_goal(
     session.add(run)
     session.flush()
 
-    if os.getenv("ATLAS_DISABLE_CELERY", "false").lower() != "true":
+    if os.getenv("JARVIS_DISABLE_CELERY", "false").lower() != "true":
         celery_app.send_task("worker.execute_plan", args=[task.id])
 
     return task
+

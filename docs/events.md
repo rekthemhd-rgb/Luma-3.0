@@ -1,6 +1,6 @@
 # Events Stream
 
-Atlas publishes device-facing events through a durable Redis Stream and exposes them over Server-Sent Events (SSE).
+Jarvis publishes device-facing events through a durable Redis Stream and exposes them over Server-Sent Events (SSE).
 
 ## Streaming endpoint
 
@@ -27,7 +27,7 @@ The API will replay events newer than that ID and continue streaming new events.
 
 Event retention is controlled by Redis Stream trimming:
 
-- `EVENTS_STREAM_KEY` (default: `atlas:events`)
+- `EVENTS_STREAM_KEY` (default: `jarvis:events`)
 - `EVENTS_STREAM_MAXLEN` (default: `1000`) — max entries retained
 - `EVENTS_STREAM_TRIM_APPROX` (default: `true`) — set to `false` for exact trimming
 - `EVENTS_STREAM_BACKEND` (default: `redis`) — set to `memory` for tests
@@ -36,3 +36,4 @@ Event retention is controlled by Redis Stream trimming:
 
 Server components publish through `event_bus.publish(...)`, which preserves the event ID and timestamp stored in the
 stream payload. This enables reliable replay and client-side ordering.
+

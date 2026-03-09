@@ -1,12 +1,12 @@
 import os
 from datetime import datetime, timedelta
 
-TEST_DB_PATH = os.path.abspath("./test.db")
+TEST_DB_PATH = os.path.abspath("./test_assistant_voice_ux.db")
 if os.path.exists(TEST_DB_PATH):
     os.remove(TEST_DB_PATH)
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_assistant_voice_ux.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 os.environ.setdefault("RATE_LIMIT_BACKEND", "memory")
 
 from fastapi.testclient import TestClient
@@ -62,7 +62,7 @@ def test_voice_approval_details_and_numbered_approval():
         details = client.post(
             "/assistant/command",
             headers=headers,
-            json={"text": "Atlas, zeig Details", "channel": "voice", "push_to_talk": True},
+            json={"text": "Jarvis, zeig Details", "channel": "voice", "push_to_talk": True},
         )
         assert details.status_code == 200
         assert "First approval" in details.json()["text"]
@@ -70,7 +70,7 @@ def test_voice_approval_details_and_numbered_approval():
         approve = client.post(
             "/assistant/command",
             headers=headers,
-            json={"text": "Atlas, genehmige Nummer 2", "channel": "voice", "push_to_talk": True},
+            json={"text": "Jarvis, genehmige Nummer 2", "channel": "voice", "push_to_talk": True},
         )
         assert approve.status_code == 200
         assert str(second_id) in approve.json()["text"]
@@ -89,7 +89,7 @@ def test_voice_mode_creates_approval():
         response = client.post(
             "/assistant/command",
             headers=headers,
-            json={"text": "Atlas, Fokusmodus", "channel": "voice", "push_to_talk": True},
+            json={"text": "Jarvis, Fokusmodus", "channel": "voice", "push_to_talk": True},
         )
         assert response.status_code == 200
 
@@ -114,7 +114,7 @@ def test_voice_short_response_toggle_updates_setting():
         enable = client.post(
             "/assistant/command",
             headers=headers,
-            json={"text": "Atlas, antworte kurz", "channel": "voice", "push_to_talk": True},
+            json={"text": "Jarvis, antworte kurz", "channel": "voice", "push_to_talk": True},
         )
         assert enable.status_code == 200
 
@@ -126,7 +126,7 @@ def test_voice_short_response_toggle_updates_setting():
         disable = client.post(
             "/assistant/command",
             headers=headers,
-            json={"text": "Atlas, normale Antworten", "channel": "voice", "push_to_talk": True},
+            json={"text": "Jarvis, normale Antworten", "channel": "voice", "push_to_talk": True},
         )
         assert disable.status_code == 200
 
@@ -134,3 +134,4 @@ def test_voice_short_response_toggle_updates_setting():
             setting = session.query(models.Setting).filter(models.Setting.key == "short_responses").first()
             assert setting is not None
             assert setting.value == "false"
+

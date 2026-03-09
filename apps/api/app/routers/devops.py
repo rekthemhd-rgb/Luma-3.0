@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from libs.core import backup_orchestrator, dev_copilot, models
+from libs.core import autonomy, backup_orchestrator, dev_copilot, models
 from libs.core.schemas import SafeApplyRequest, SafeApplyResponse, SafeApplyStep
 
 from ..deps import get_current_user, get_db
@@ -31,6 +31,20 @@ def apply_patch_safe(
     session: Session = Depends(get_db),
     user: models.User = Depends(get_current_user),
 ):
+    devmode = os.getenv("JARVIS_DISABLE_CELERY", "").lower() == "true"
+    if not devmode:
+        approval = autonomy.ensure_approved_or_request(
+            session,
+            user.id,
+            "devops_apply_patch_safe",
+            payload.model_dump(),
+            summary_md=f"Apply patch safely: {payload.patch_id}",
+        )
+        if approval:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"approval_id": approval.id, "message": "Approval required to apply patch"},
+            )
     steps: list[SafeApplyStep] = []
     backup_id: str | None = None
     rollback = False

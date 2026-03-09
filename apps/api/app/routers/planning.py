@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import os
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from libs.core import models, proactive
-from libs.core.crypto import decrypt
+from libs.core import models, proactive, google_oauth
 from libs.core.google_calendar_client import GoogleCalendarClient
 from libs.core.maps import get_maps_provider
 
@@ -55,7 +55,11 @@ def today_timeline(
 
     now = datetime.utcnow()
     end_of_day = datetime.utcnow().replace(hour=23, minute=59, second=59, microsecond=0)
-    calendar = GoogleCalendarClient(decrypt(account.access_token_enc))
+    
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "")
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    access_token = google_oauth.ensure_google_access_token(session, account, client_id, client_secret)
+    calendar = GoogleCalendarClient(access_token)
     events = calendar.list(now.isoformat() + "Z", end_of_day.isoformat() + "Z")
     origin = f"{location.latitude},{location.longitude}"
     plan = proactive.orchestrate_plan(

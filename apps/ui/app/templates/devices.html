@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Jarvis Devices</title>
+    {% include "hud_style.html" %}
+  </head>
+  <body>
+    <div class="hud-shell scanline">
+      <header class="hud-header">
+        <div>
+          <h1 class="hud-title">Registered Devices</h1>
+          <div class="hud-subtitle">Pairing and device inventory.</div>
+        </div>
+        <nav class="hud-nav">
+          <a href="/">Overview</a>
+          <a href="/approvals">Approvals</a>
+          <a href="/devices">Devices</a>
+          <a href="/diagnostics">Diagnostics</a>
+        </nav>
+      </header>
+
+      <section class="hud-panel">
+        {% if error %}
+          <div class="status-pill error">{{ error }}</div>
+        {% endif %}
+        {% if devices %}
+        <div class="hud-grid" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));">
+          {% for device in devices %}
+          <div class="hud-tile">
+            <div class="hud-tile-label">{{ device.device_type or 'device' }}</div>
+            <div class="hud-tile-value">{{ device.name or 'Unnamed' }}</div>
+            <div class="hud-subtitle">ID {{ device.id }}</div>
+            {% if device.state %}
+              <pre style="white-space: pre-wrap; color: var(--hud-muted);">{{ device.state }}</pre>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p>No devices found.</p>
+        {% endif %}
+      </section>
+    </div>
+  </body>
+</html>

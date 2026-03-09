@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_misunderstanding.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_misunderstanding.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -27,9 +31,10 @@ def test_low_confidence_intent_requires_clarification():
         response = client.post(
             "/assistant-command",
             headers=headers,
-            json={"text": "Atlas, vormittags keine Meetings oder nachmittags?"},
+            json={"text": "Jarvis, vormittags keine Meetings oder nachmittags?"},
         )
         assert response.status_code == 200
         body = response.json()
         assert body["confirmed"] is False
         assert "Clarification required" in (body.get("report_md") or "")
+

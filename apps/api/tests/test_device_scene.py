@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_device_scene.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_device_scene.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 os.environ.setdefault("DEVICE_DRIVER_DELAY_MS", "0")
 os.environ.setdefault("DEVICE_DRIVER_ERROR_RATE", "0")
 
@@ -74,3 +78,4 @@ def test_scene_activation_requires_confirmation():
             json={"scene": "away_mode", "confirmed": True},
         )
         assert allowed.status_code == 200
+

@@ -31,6 +31,9 @@ from libs.core.schemas import (
     TradeExecutionRead,
     TradeProposalCreate,
     TradeProposalRead,
+    BacktestRequest,
+    BacktestMetrics,
+    TradePostmortemRead,
 )
 
 from ..deps import get_current_user, get_db
@@ -38,6 +41,18 @@ from ..event_bus import event_bus
 from .hud import create_hud_card
 
 router = APIRouter(prefix="/trading", tags=["trading"])
+
+
+
+
+def _resolve_trading_mode(config: models.TradeConfig) -> str:
+    if config.trading_mode:
+        return config.trading_mode.upper()
+    return "PAPER" if config.paper_trading_enabled else "BACKTEST"
+
+
+def _is_live_enabled(config: models.TradeConfig) -> bool:
+    return bool(config.live_toggle and config.live_confirmed_at and _resolve_trading_mode(config) == "LIVE")
 
 
 def _get_trade_config(session: Session, user: models.User) -> models.TradeConfig:
@@ -67,21 +82,16 @@ def _get_broker_tool(
     config: models.TradeConfig,
     broker_account_id: int | None = None,
 ) -> tuple[broker_tools.BrokerTool, models.BrokerAccount | None]:
-    if config.paper_trading_enabled:
+    mode = _resolve_trading_mode(config)
+    if mode == "BACKTEST":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Backtest mode only")
+    if mode == "PAPER":
         return broker_tools.IBKRPaperClient(), None
-    account = None
-    if broker_account_id is not None:
-        account = session.get(models.BrokerAccount, broker_account_id)
-    if account is None:
-        account = (
-            session.query(models.BrokerAccount)
-            .filter(models.BrokerAccount.user_id == user.id)
-            .order_by(models.BrokerAccount.created_at.desc())
-            .first()
-        )
-    if not account:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Broker account required")
-    return broker_tools.IBKRPaperClient(), account
+    if mode == "LIVE":
+        if not _is_live_enabled(config):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Live trading disabled")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Live broker not configured")
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported trading mode")
 
 
 def _get_broker_tool_dep(
@@ -214,7 +224,7 @@ def get_trade_config(
     user: models.User = Depends(get_current_user),
 ):
     config = _get_trade_config(session, user)
-    return TradeConfigRead.model_validate(config)
+    return TradeConfigRead(**{**config.__dict__, "live_enabled": _is_live_enabled(config), "trading_mode": _resolve_trading_mode(config)})
 
 
 @router.patch("/config", response_model=TradeConfigRead)
@@ -229,8 +239,26 @@ def update_trade_config(
         setattr(config, key, value)
     config.updated_at = datetime.utcnow()
     session.add(config)
-    return TradeConfigRead.model_validate(config)
+    return TradeConfigRead(**{**config.__dict__, "live_enabled": _is_live_enabled(config), "trading_mode": _resolve_trading_mode(config)})
 
+
+
+
+@router.post("/live/confirm")
+def confirm_live_trading(
+    payload: dict,
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    phrase = (payload.get("phrase") or "").lower().strip()
+    if phrase not in {"enable live trading", "live trading best?tigen", "live trading aktivieren"}:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid confirmation phrase")
+    config = _get_trade_config(session, user)
+    config.live_confirmed_at = datetime.utcnow()
+    if _resolve_trading_mode(config) == "LIVE" and config.live_toggle:
+        config.live_enabled = True
+    session.add(config)
+    return {"live_enabled": _is_live_enabled(config)}
 
 @router.post("/broker-accounts", response_model=BrokerAccountRead)
 def create_broker_account(
@@ -289,6 +317,7 @@ def create_strategy(
         updated_at=datetime.utcnow(),
     )
     session.add(strategy)
+    session.flush()
     return StrategyProfileRead.model_validate(strategy)
 
 
@@ -318,6 +347,8 @@ def update_strategy(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Strategy not found")
     updates = payload.model_dump(exclude_unset=True)
     for key, value in updates.items():
+        if not hasattr(models.StrategyProfile, key):
+            continue
         setattr(strategy, key, value)
     strategy.updated_at = datetime.utcnow()
     session.add(strategy)
@@ -373,14 +404,6 @@ def create_proposal(
         strategy = session.get(models.StrategyProfile, payload.strategy_id)
         if not strategy or strategy.user_id != user.id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Strategy not found")
-    if payload.stop is None and payload.target is None:
-        strategy_type = (strategy.rules_json or {}).get("strategy_type") if strategy else None
-        if not strategy_type:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Stop and target required unless provided by strategy",
-            )
-
     bars = finance_tool.prices(payload.instrument, "1mo")
     last_price = bars[-1].close if bars else None
 
@@ -510,6 +533,79 @@ def create_proposal(
     return TradeProposalRead.model_validate(proposal)
 
 
+
+
+@router.post("/backtest", response_model=BacktestMetrics)
+def run_backtest(
+    payload: BacktestRequest,
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+    finance_tool: finance_tools.FinanceTool = Depends(_get_finance_tool_dep),
+):
+    instrument = payload.instrument
+    bars = finance_tool.prices(instrument, "1y")
+    if payload.lookback_days:
+        bars = bars[-payload.lookback_days :]
+    if len(bars) < 10:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not enough data for backtest")
+    strategy = None
+    strategy_type = payload.strategy_type
+    if payload.strategy_id is not None:
+        strategy = session.get(models.StrategyProfile, payload.strategy_id)
+        if not strategy or strategy.user_id != user.id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Strategy not found")
+        strategy_type = (strategy.rules_json or {}).get("strategy_type")
+    if not strategy_type:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing strategy_type")
+
+    equity = 1.0
+    peak = 1.0
+    returns = []
+    trades = 0
+    for idx in range(5, len(bars) - 1):
+        window = bars[: idx + 1]
+        try:
+            signal = trading_strategies.generate_signal(
+                strategy_type,
+                window,
+                _risk_profile_from_config(_get_trade_config(session, user)),
+            )
+        except ValueError:
+            continue
+        entry = window[-1].close
+        exit_price = bars[idx + 1].close
+        if entry == 0:
+            continue
+        pnl = (exit_price - entry) / entry if signal.side == "buy" else (entry - exit_price) / entry
+        equity *= (1 + pnl)
+        returns.append(pnl)
+        trades += 1
+        if equity > peak:
+            peak = equity
+    if not trades:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No trades generated")
+    total_return = equity - 1.0
+    avg_return = sum(returns) / len(returns)
+    win_rate = len([r for r in returns if r > 0]) / len(returns)
+    max_drawdown = 0.0
+    equity = 1.0
+    peak = 1.0
+    for pnl in returns:
+        equity *= (1 + pnl)
+        peak = max(peak, equity)
+        drawdown = (peak - equity) / peak
+        max_drawdown = max(max_drawdown, drawdown)
+
+    return BacktestMetrics(
+        instrument=instrument,
+        strategy=strategy_type,
+        trades=trades,
+        win_rate=win_rate,
+        total_return=total_return,
+        average_return=avg_return,
+        max_drawdown=max_drawdown,
+    )
+
 @router.get("/market-data", response_model=MarketDataResponse)
 def market_data(
     ticker: str = Query(..., min_length=1),
@@ -548,14 +644,20 @@ def prepare_trade(
     config = _get_trade_config(session, user)
     _enforce_risk_limits(session, user, config, proposal.instrument, proposal.size)
     broker, account = broker_bundle
+    mode = _resolve_trading_mode(config)
+    if mode == "BACKTEST":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Backtest mode only")
+    if mode == "LIVE" and not _is_live_enabled(config):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Live trading disabled")
     order_payload = {
         "instrument": proposal.instrument,
         "side": proposal.side,
         "size": proposal.size,
         "order_type": proposal.order_type,
         "limit_price": proposal.limit_price,
-        "paper": config.paper_trading_enabled,
-        "live_enabled": False,
+        "paper": mode == "PAPER",
+        "live_enabled": mode == "LIVE",
+        "mode": mode,
     }
     order = broker.prepare_order(order_payload)
     execution = models.TradeExecution(
@@ -598,6 +700,11 @@ def request_trade_approval(
         "order_type": proposal.order_type,
         "limit_price": proposal.limit_price,
     }
+    mode = _resolve_trading_mode(config)
+    if mode == "BACKTEST":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Backtest mode only")
+    if mode == "LIVE" and not _is_live_enabled(config):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Live trading disabled")
     approval = governance.request_action_intent(
         session,
         user.id,
@@ -605,8 +712,9 @@ def request_trade_approval(
         {
             "proposal_id": proposal.id,
             "order_payload": order_payload,
-            "paper": config.paper_trading_enabled,
-            "live_enabled": False,
+            "paper": mode == "PAPER",
+            "live_enabled": mode == "LIVE",
+            "mode": mode,
             "explicit_command": payload.explicit_command,
         },
         summary_md=f"Execute trade {proposal.instrument} {proposal.side} size {proposal.size}",
@@ -625,6 +733,23 @@ def request_trade_approval(
     event_bus.publish("new_approval", {"approval_id": approval.id, "action_type": "execute_trade"})
     return {"approval_id": approval.id, "status": "pending"}
 
+
+
+
+@router.get("/postmortems", response_model=list[TradePostmortemRead])
+def list_postmortems(
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    items = (
+        session.query(models.TradePostmortem)
+        .join(models.TradeExecution, models.TradePostmortem.execution_id == models.TradeExecution.id)
+        .join(models.TradeProposal, models.TradeExecution.proposal_id == models.TradeProposal.id)
+        .filter(models.TradeProposal.user_id == user.id)
+        .order_by(models.TradePostmortem.created_at.desc())
+        .all()
+    )
+    return [TradePostmortemRead.model_validate(item) for item in items]
 
 @router.get("/executions", response_model=list[TradeExecutionRead])
 def list_executions(
@@ -659,4 +784,12 @@ def list_positions(
         payload["realized_pnl"] = execution.realized_pnl
         execution_payloads.append(payload)
     broker = broker_tools.IBKRPaperClient(executions=execution_payloads)
-    return [BrokerPositionRead.model_validate(item) for item in broker.get_positions()]
+    return [
+        BrokerPositionRead(
+            instrument=item.instrument,
+            quantity=item.quantity,
+            realized_pnl=item.realized_pnl,
+            average_price=item.average_price,
+        )
+        for item in broker.get_positions()
+    ]

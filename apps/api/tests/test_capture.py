@@ -1,7 +1,7 @@
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_capture.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -94,7 +94,7 @@ def test_capture_requires_confirmation_for_multi_speaker():
     response = client.post(
         "/assistant/command",
         headers=headers,
-        json={"text": "Atlas, speichern", "channel": "voice", "push_to_talk": True},
+        json={"text": "Jarvis, speichern", "channel": "voice", "push_to_talk": True},
     )
     assert response.status_code == 200
     assert "best" in response.json()["text"].lower() or "confirm" in response.json()["text"].lower()
@@ -102,7 +102,7 @@ def test_capture_requires_confirmation_for_multi_speaker():
     confirm = client.post(
         "/assistant/command",
         headers=headers,
-        json={"text": "Atlas, bestätigen", "channel": "voice", "push_to_talk": True},
+        json={"text": "Jarvis, bestätigen", "channel": "voice", "push_to_talk": True},
     )
     assert confirm.status_code == 200
 
@@ -139,3 +139,4 @@ def test_capture_wipe_clears_buffer():
             .count()
         )
         assert segment_count == 0
+

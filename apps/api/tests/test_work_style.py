@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_work_style.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_work_style.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -42,7 +46,7 @@ def test_work_style_endpoints_and_voice_update():
         voice = client.post(
             "/assistant-command",
             headers=headers,
-            json={"text": "Atlas, vormittags keine Meetings."},
+            json={"text": "Jarvis, vormittags keine Meetings."},
         )
         assert voice.status_code == 200
 
@@ -50,3 +54,4 @@ def test_work_style_endpoints_and_voice_update():
         user = session.query(models.User).filter(models.User.email == "workstyle@example.com").first()
         profile = session.query(models.WorkStyleProfile).filter(models.WorkStyleProfile.user_id == user.id).first()
         assert profile.meeting_density_preference == "no_morning"
+

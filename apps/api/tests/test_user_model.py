@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_user_model.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_user_model.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -61,3 +65,4 @@ def test_user_model_apply_proposal_creates_approval():
         )
         assert response.status_code == 200
         assert response.json()["action_type"] == "apply_user_model"
+

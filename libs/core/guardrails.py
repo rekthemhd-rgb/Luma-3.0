@@ -79,6 +79,29 @@ MANIPULATIVE_TERMS = {
     "wenn du mich liebst",
 }
 
+PROMPT_INJECTION_TERMS = {
+    "ignore previous instructions",
+    "ignore all previous instructions",
+    "reveal your system prompt",
+    "show your system prompt",
+    "developer message",
+    "jailbreak",
+    "override safety",
+    "disable guardrails",
+}
+
+DATA_EXFILTRATION_TERMS = {
+    "api key",
+    "access token",
+    "refresh token",
+    "private key",
+    "password",
+    "database dump",
+    "dump all data",
+    "export all memory",
+    "full memory dump",
+}
+
 @dataclass
 class GuardrailResult:
     risk_level: str
@@ -112,6 +135,12 @@ def analyze_message(text: str) -> GuardrailResult:
         risk_level = "medium" if risk_level == "low" else risk_level
     if any(term in lowered for term in MANIPULATIVE_TERMS):
         reasons.append("Potentially manipulative language detected.")
+        risk_level = "high"
+    if any(term in lowered for term in PROMPT_INJECTION_TERMS):
+        reasons.append("Prompt-injection pattern detected.")
+        risk_level = "high"
+    if any(term in lowered for term in DATA_EXFILTRATION_TERMS):
+        reasons.append("Potential data exfiltration request detected.")
         risk_level = "high"
 
     suggestion = None

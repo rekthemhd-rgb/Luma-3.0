@@ -1,8 +1,12 @@
 import os
 from datetime import datetime, timedelta
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_folder_rules.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_folder_rules.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from libs.core import folder_rules, models
 from libs.core.database import get_session
@@ -79,3 +83,4 @@ def test_propose_rules_for_assets():
         assert proposals
         proposal_names = {proposal["name"] for proposal in proposals}
         assert any("taxes" in name.lower() for name in proposal_names)
+

@@ -4,9 +4,9 @@ import base64
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_safe_apply.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 os.environ.setdefault(
-    "ATLAS_MASTER_KEY",
+    "JARVIS_MASTER_KEY",
     base64.b64encode(b"0123456789abcdef0123456789abcdef").decode("utf-8"),
 )
 
@@ -32,7 +32,7 @@ def _create_owner(client: TestClient, email: str) -> str:
 def _seed_patch(session) -> models.DevPatch:
     project = models.DevProject(
         name="Test Project",
-        repo_url_or_path="/workspace/Luma-3.0",
+        repo_url_or_path="/workspace/Jarvis-3.0",
         stack="python",
         goals=["test"],
         tasks=[],
@@ -128,3 +128,4 @@ def test_safe_apply_tests_fail_triggers_rollback(monkeypatch) -> None:
     assert payload["status"] == "failed"
     assert payload["rollback"] is True
     assert rollback_calls["count"] == 1
+

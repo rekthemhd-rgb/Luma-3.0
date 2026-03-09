@@ -15,12 +15,12 @@ class EncryptionResult:
 
 
 def _get_master_key() -> bytes:
-    key_b64 = os.getenv("ATLAS_MASTER_KEY")
+    key_b64 = os.getenv("JARVIS_MASTER_KEY")
     if not key_b64:
-        raise RuntimeError("ATLAS_MASTER_KEY not set")
+        raise RuntimeError("JARVIS_MASTER_KEY not set")
     key = base64.b64decode(key_b64)
     if len(key) not in {16, 24, 32}:
-        raise ValueError("ATLAS_MASTER_KEY must be 16/24/32 bytes base64")
+        raise ValueError("JARVIS_MASTER_KEY must be 16/24/32 bytes base64")
     return key
 
 
@@ -45,3 +45,4 @@ def decrypt(payload: str) -> str:
 
 def rotate_key_stub(old_version: str, new_version: str) -> str:
     return f"Rotation from {old_version} to {new_version} is not implemented"
+

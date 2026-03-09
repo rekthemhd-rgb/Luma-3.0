@@ -2,11 +2,11 @@ import base64
 import os
 
 os.environ["DATABASE_URL"] = "sqlite+pysqlite:///./test_improvements.db"
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 os.environ.setdefault("RATE_LIMIT_BACKEND", "memory")
 os.environ.setdefault("PASSWORD_HASH_SCHEME", "pbkdf2_sha256")
 os.environ.setdefault(
-    "ATLAS_MASTER_KEY",
+    "JARVIS_MASTER_KEY",
     base64.b64encode(b"0123456789abcdef0123456789abcdef").decode("utf-8"),
 )
 
@@ -44,7 +44,7 @@ def test_improvement_flow() -> None:
             improvement = client.post(
                 "/improvements",
                 headers=headers,
-                json={"text": "Improve Atlas to summarize improvements."},
+                json={"text": "Improve Jarvis to summarize improvements."},
             )
             assert improvement.status_code == 201
             improvement_id = improvement.json()["id"]
@@ -79,3 +79,4 @@ def test_improvement_flow() -> None:
         engine.dispose()
         if os.path.exists(db_path):
             os.remove(db_path)
+

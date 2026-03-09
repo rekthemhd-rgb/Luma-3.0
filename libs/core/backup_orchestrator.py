@@ -200,7 +200,7 @@ def _apply_rotation(session, user_id: int, retention_limit: int, backup_root: Pa
 
 
 def _handle_cli() -> int:
-    parser = argparse.ArgumentParser(description="Atlas backup orchestrator")
+    parser = argparse.ArgumentParser(description="Jarvis backup orchestrator")
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("run")
     subparsers.add_parser("list")
@@ -228,3 +228,4 @@ def _handle_cli() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(_handle_cli())
+

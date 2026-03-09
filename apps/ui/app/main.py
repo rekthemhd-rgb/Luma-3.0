@@ -17,18 +17,51 @@ from fastapi.templating import Jinja2Templates
 API_URL = os.getenv("API_URL", "http://api:8000")
 DESKCAM_URL = os.getenv("DESKCAM_URL")
 
-app = FastAPI(title="Atlas UI")
+app = FastAPI(title="Jarvis UI")
 templates = Jinja2Templates(directory="app/templates")
 
 
 def get_headers(token: str | None) -> dict:
     if not token:
         return {}
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-Device-Token": token}
 
 
 def _resolve_token(request: Request, access_token: str | None) -> str | None:
     return access_token or request.query_params.get("device_token")
+
+
+def _is_htmx_request(request: Request) -> bool:
+    return str(request.headers.get("hx-request") or "").strip().lower() == "true"
+
+
+def _is_desk_request(request: Request) -> bool:
+    referer = str(request.headers.get("referer") or "").strip().lower()
+    if "/desk" in referer:
+        return True
+    current_url = str(request.headers.get("hx-current-url") or "").strip().lower()
+    return "/desk" in current_url
+
+
+async def _render_desk_cards(request: Request, token: str | None, approval_feedback: str | None = None) -> HTMLResponse:
+    headers = get_headers(token)
+    async with httpx.AsyncClient() as client:
+        cards_res, approvals_res = await asyncio.gather(
+            client.get(f"{API_URL}/hud/cards", headers=headers),
+            client.get(f"{API_URL}/approvals", headers=headers),
+        )
+    cards = cards_res.json() if cards_res.status_code == 200 else []
+    approvals = approvals_res.json() if approvals_res.status_code == 200 else []
+    return templates.TemplateResponse(
+        "desk_cards.html",
+        {
+            "request": request,
+            "cards": cards,
+            "approvals": approvals,
+            "approval_feedback": approval_feedback,
+            "token": token,
+        },
+    )
 
 
 def _deskcam_url(path: str) -> str | None:
@@ -38,7 +71,7 @@ def _deskcam_url(path: str) -> str | None:
 
 
 def _pairing_payload(pairing_token: str) -> str:
-    return f"atlas-pair:{pairing_token}"
+    return f"jarvis-pair:{pairing_token}"
 
 
 def _make_pairing_qr(pairing_token: str) -> str:
@@ -102,12 +135,49 @@ async def data_search(request: Request, access_token: str | None = Cookie(defaul
     )
 
 
+@app.get("/connectors", response_class=HTMLResponse)
+async def connectors_view(request: Request, access_token: str | None = Cookie(default=None)):
+    connectors: list[dict[str, Any]] = []
+    error = None
+    if not access_token:
+        error = "Login required"
+    else:
+        async with httpx.AsyncClient() as client:
+            res = await client.get(f"{API_URL}/connectors", headers=get_headers(access_token))
+        if res.status_code == 200:
+            connectors = res.json()
+        else:
+            error = f"API error ({res.status_code})"
+    return templates.TemplateResponse(
+        "connectors.html",
+        {"request": request, "connectors": connectors, "error": error},
+    )
+
+
+@app.post("/connectors/{provider}/start")
+async def connectors_start(provider: str, access_token: str | None = Cookie(default=None)):
+    if not access_token:
+        return RedirectResponse("/?login=1", status_code=303)
+    async with httpx.AsyncClient() as client:
+        res = await client.post(
+            f"{API_URL}/connectors/{provider}/start",
+            headers=get_headers(access_token),
+        )
+    if res.status_code != 200:
+        return RedirectResponse(f"/connectors?error={res.status_code}", status_code=303)
+    auth_url = res.json().get("auth_url")
+    if not auth_url:
+        return RedirectResponse("/connectors?error=missing_auth_url", status_code=303)
+    return RedirectResponse(auth_url, status_code=303)
+
+
 @app.get("/setup", response_class=HTMLResponse)
 async def setup_wizard(request: Request):
     async with httpx.AsyncClient() as client:
         status_res = await _fetch_setup_status(client)
     device_token = request.query_params.get("device_token")
     pairing_token = request.query_params.get("pairing_token")
+    pairing_code = request.query_params.get("pairing_code")
     pairing_expires_at = request.query_params.get("pairing_expires_at")
     pairing_qr = _make_pairing_qr(pairing_token) if pairing_token else None
     diagnostics = None
@@ -120,12 +190,32 @@ async def setup_wizard(request: Request):
             "status": status_res,
             "device_token": device_token,
             "pairing_token": pairing_token,
+            "pairing_code": pairing_code,
             "pairing_expires_at": pairing_expires_at,
             "pairing_qr": pairing_qr,
             "diagnostics": diagnostics,
         },
     )
 
+
+
+
+@app.post("/setup/pairing/start")
+async def setup_pairing_start(request: Request, access_token: str | None = Cookie(default=None)):
+    headers = get_headers(access_token)
+    async with httpx.AsyncClient() as client:
+        res = await client.post(f"{API_URL}/pairing/start", headers=headers)
+    if res.status_code != 200:
+        return RedirectResponse(f"/setup?pairing_error={res.status_code}", status_code=303)
+    payload = res.json()
+    pairing_code = payload.get("pairing_code")
+    expires_at = payload.get("expires_at")
+    redirect = "/setup"
+    if pairing_code:
+        redirect = f"/setup?pairing_code={pairing_code}"
+        if expires_at:
+            redirect = f"{redirect}&pairing_expires_at={expires_at}"
+    return RedirectResponse(redirect, status_code=303)
 
 @app.post("/setup/complete")
 async def setup_complete(
@@ -265,6 +355,57 @@ async def incidents_view(request: Request, access_token: str | None = Cookie(def
     )
 
 
+@app.get("/autonomy", response_class=HTMLResponse)
+async def autonomy_view(request: Request, access_token: str | None = Cookie(default=None)):
+    if not access_token:
+        return RedirectResponse("/?login=1", status_code=303)
+    settings = {}
+    error = None
+    async with httpx.AsyncClient() as client:
+        res = await client.get(f"{API_URL}/autonomy/settings", headers=get_headers(access_token))
+    if res.status_code == 200:
+        settings = res.json()
+    else:
+        error = f"API error ({res.status_code})"
+    return templates.TemplateResponse(
+        "autonomy.html",
+        {
+            "request": request,
+            "settings": settings,
+            "error": error,
+        },
+    )
+
+
+@app.post("/autonomy")
+async def update_autonomy(
+    autonomy_level: str = Form(...),
+    allowed_low_risk_actions: str = Form(""),
+    quiet_hours_enabled: str | None = Form(default=None),
+    quiet_hours_start: str = Form("22"),
+    quiet_hours_end: str = Form("7"),
+    access_token: str | None = Cookie(default=None),
+):
+    if not access_token:
+        return RedirectResponse("/?login=1", status_code=303)
+    payload = {
+        "autonomy_level": autonomy_level,
+        "allowed_low_risk_actions": [
+            item.strip()
+            for item in allowed_low_risk_actions.split(",")
+            if item.strip()
+        ],
+        "quiet_hours": {
+            "enabled": (quiet_hours_enabled or "").lower() == "true",
+            "start_hour": int(quiet_hours_start),
+            "end_hour": int(quiet_hours_end),
+        },
+    }
+    async with httpx.AsyncClient() as client:
+        await client.patch(f"{API_URL}/autonomy/settings", json=payload, headers=get_headers(access_token))
+    return RedirectResponse("/autonomy", status_code=303)
+
+
 @app.get("/contacts", response_class=HTMLResponse)
 async def contacts_view(request: Request, access_token: str | None = Cookie(default=None)):
     async with httpx.AsyncClient() as client:
@@ -388,17 +529,69 @@ async def update_followup(
 
 @app.get("/learning", response_class=HTMLResponse)
 async def learning_view(request: Request, access_token: str | None = Cookie(default=None)):
+    onboarding: dict[str, Any] = {"completed": True, "questions": []}
+    onboarding_error = None
+    profile_summary: dict[str, Any] = {}
     async with httpx.AsyncClient() as client:
         res = await client.get(f"{API_URL}/learning/adjustments", headers=get_headers(access_token))
         behavior_res = await client.get(f"{API_URL}/learning/behavior", headers=get_headers(access_token))
         goals_res = await client.get(f"{API_URL}/learning/goals", headers=get_headers(access_token))
+        implicit_res = await client.get(f"{API_URL}/learning/implicit-patterns", headers=get_headers(access_token))
+        onboarding_res = await client.get(f"{API_URL}/profile/onboarding/questions", headers=get_headers(access_token))
+        profile_res = await client.get(f"{API_URL}/profile", headers=get_headers(access_token))
         adjustments = res.json() if res.status_code == 200 else []
         behavior = behavior_res.json() if behavior_res.status_code == 200 else {}
         goals = goals_res.json() if goals_res.status_code == 200 else []
+        implicit_patterns = implicit_res.json() if implicit_res.status_code == 200 else []
+        if onboarding_res.status_code == 200:
+            parsed_onboarding = onboarding_res.json() if onboarding_res.content else {}
+            onboarding = parsed_onboarding if isinstance(parsed_onboarding, dict) else onboarding
+        else:
+            onboarding_error = f"Onboarding API error ({onboarding_res.status_code})"
+        if profile_res.status_code == 200:
+            parsed_profile = profile_res.json() if profile_res.content else {}
+            if isinstance(parsed_profile, dict):
+                profile_summary = parsed_profile.get("summary_json") if isinstance(parsed_profile.get("summary_json"), dict) else {}
     return templates.TemplateResponse(
         "learning.html",
-        {"request": request, "adjustments": adjustments, "behavior": behavior, "goals": goals},
+        {
+            "request": request,
+            "adjustments": adjustments,
+            "behavior": behavior,
+            "goals": goals,
+            "implicit_patterns": implicit_patterns,
+            "onboarding": onboarding,
+            "onboarding_error": onboarding_error,
+            "profile_summary": profile_summary,
+            "status": request.query_params.get("status"),
+        },
     )
+
+
+@app.post("/learning/onboarding/answer")
+async def learning_onboarding_answer(
+    request: Request,
+    question_id: str = Form(...),
+    answer_text: str = Form(""),
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    clean_question_id = str(question_id or "").strip()
+    clean_answer = str(answer_text or "").strip()
+    if not clean_question_id:
+        return RedirectResponse("/learning?status=missing_question_id", status_code=303)
+    if not clean_answer:
+        return RedirectResponse("/learning?status=missing_answer", status_code=303)
+    payload = {"question_id": clean_question_id, "answer": clean_answer}
+    async with httpx.AsyncClient() as client:
+        res = await client.post(
+            f"{API_URL}/profile/onboarding/answer",
+            json=payload,
+            headers=get_headers(token),
+        )
+    if res.status_code != 200:
+        return RedirectResponse(f"/learning?status=onboarding_answer_error_{res.status_code}", status_code=303)
+    return RedirectResponse("/learning?status=onboarding_answer_saved", status_code=303)
 
 
 
@@ -408,6 +601,7 @@ async def diagnostics_view(request: Request, access_token: str | None = Cookie(d
     token = _resolve_token(request, access_token)
     diagnostics = {}
     status = None
+    adaptive_apply = request.query_params.get("adaptive_apply")
     async with httpx.AsyncClient() as client:
         res = await client.get(f"{API_URL}/diagnostics", headers=get_headers(token))
     if res.status_code == 200:
@@ -420,8 +614,273 @@ async def diagnostics_view(request: Request, access_token: str | None = Cookie(d
             "request": request,
             "diagnostics": diagnostics,
             "status": status,
+            "adaptive_apply": adaptive_apply,
         },
     )
+
+
+@app.post("/diagnostics/adaptive-policy/apply")
+async def diagnostics_apply_adaptive_policy(
+    request: Request,
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    result = "error"
+    async with httpx.AsyncClient() as client:
+        res = await client.post(f"{API_URL}/diagnostics/adaptive-policy/apply", headers=get_headers(token))
+    if res.status_code == 200:
+        body = res.json() if res.content else {}
+        result = "ok" if body.get("status") == "applied" else "noop"
+    return RedirectResponse(f"/diagnostics?adaptive_apply={result}", status_code=303)
+
+
+@app.post("/diagnostics/adaptive-policy/reset")
+async def diagnostics_reset_adaptive_policy(
+    request: Request,
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    result = "reset_error"
+    async with httpx.AsyncClient() as client:
+        res = await client.post(f"{API_URL}/diagnostics/adaptive-policy/reset", headers=get_headers(token))
+    if res.status_code == 200:
+        result = "reset_ok"
+    return RedirectResponse(f"/diagnostics?adaptive_apply={result}", status_code=303)
+
+
+@app.post("/diagnostics/adaptive-policy/review-now")
+async def diagnostics_review_now_adaptive_policy(
+    request: Request,
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    result = "review_error"
+    async with httpx.AsyncClient() as client:
+        res = await client.post(f"{API_URL}/diagnostics/adaptive-policy/review-now", headers=get_headers(token))
+    if res.status_code == 200:
+        body = res.json() if res.content else {}
+        status = str(body.get("status") or "").strip().lower()
+        if status == "queued":
+            result = "review_queued"
+        elif status == "disabled":
+            result = "review_disabled"
+        else:
+            result = "review_ok"
+    return RedirectResponse(f"/diagnostics?adaptive_apply={result}", status_code=303)
+
+
+@app.post("/diagnostics/pc-control/fallback/reset")
+async def diagnostics_reset_pc_control_fallback(
+    request: Request,
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    result = "pc_fallback_reset_error"
+    async with httpx.AsyncClient() as client:
+        res = await client.post(f"{API_URL}/diagnostics/pc-control/fallback/reset", headers=get_headers(token))
+    if res.status_code == 200:
+        body = res.json() if res.content else {}
+        status_text = str(body.get("status") or "").strip().lower()
+        if status_text in {"reset", "not_found"}:
+            result = "pc_fallback_reset_ok"
+    return RedirectResponse(f"/diagnostics?adaptive_apply={result}", status_code=303)
+
+
+@app.get("/pc-control", response_class=HTMLResponse)
+async def pc_control_view(request: Request, access_token: str | None = Cookie(default=None)):
+    token = _resolve_token(request, access_token)
+    state: dict[str, Any] | None = None
+    state_error = None
+    async with httpx.AsyncClient() as client:
+        res = await client.get(f"{API_URL}/pc-control/state", headers=get_headers(token))
+    if res.status_code == 200:
+        parsed = res.json() if res.content else {}
+        state = parsed if isinstance(parsed, dict) else None
+    else:
+        state_error = f"API state error ({res.status_code})"
+    return templates.TemplateResponse(
+        "pc_control.html",
+        {
+            "request": request,
+            "token": token,
+            "status": request.query_params.get("status"),
+            "approval_id": request.query_params.get("approval_id"),
+            "state": state,
+            "state_error": state_error,
+        },
+    )
+
+
+@app.post("/pc-control/natural")
+async def pc_control_natural_command(
+    request: Request,
+    command: str = Form(...),
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    text = str(command or "").strip()
+    if not text:
+        return RedirectResponse("/pc-control?status=natural_missing_command", status_code=303)
+    async with httpx.AsyncClient() as client:
+        res = await client.post(
+            f"{API_URL}/assistant-command",
+            json={"text": text},
+            headers=get_headers(token),
+        )
+    if res.status_code != 200:
+        return RedirectResponse(f"/pc-control?status=natural_api_error_{res.status_code}", status_code=303)
+    return RedirectResponse("/pc-control?status=natural_sent", status_code=303)
+
+
+@app.post("/pc-control/request")
+async def pc_control_request(
+    request: Request,
+    action: str = Form(...),
+    params_json: str = Form("{}"),
+    summary_md: str = Form(""),
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    clean_action = (action or "").strip().lower()
+    if not clean_action:
+        return RedirectResponse("/pc-control?status=missing_action", status_code=303)
+
+    try:
+        params_payload = json.loads(params_json or "{}")
+    except json.JSONDecodeError:
+        return RedirectResponse("/pc-control?status=invalid_params_json", status_code=303)
+    if not isinstance(params_payload, dict):
+        return RedirectResponse("/pc-control?status=invalid_params_type", status_code=303)
+
+    payload = {
+        "action": clean_action,
+        "params": params_payload,
+        "summary_md": summary_md.strip() or None,
+    }
+    async with httpx.AsyncClient() as client:
+        res = await client.post(
+            f"{API_URL}/pc-control/request",
+            json=payload,
+            headers=get_headers(token),
+        )
+    if res.status_code != 200:
+        return RedirectResponse(f"/pc-control?status=api_error_{res.status_code}", status_code=303)
+
+    body = res.json() if res.content else {}
+    status = str(body.get("status") or "ok")
+    approval_id = body.get("approval_id")
+    location = f"/pc-control?status={status}"
+    if approval_id is not None:
+        location = f"{location}&approval_id={approval_id}"
+    return RedirectResponse(location, status_code=303)
+
+
+@app.post("/pc-control/plan/request")
+async def pc_control_plan_request(
+    request: Request,
+    steps_json: str = Form("[]"),
+    global_preconditions_json: str = Form("{}"),
+    summary_md: str = Form(""),
+    rollback_on_failure: str | None = Form(default="true"),
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    try:
+        steps_payload = json.loads(steps_json or "[]")
+    except json.JSONDecodeError:
+        return RedirectResponse("/pc-control?status=invalid_steps_json", status_code=303)
+    if not isinstance(steps_payload, list) or not steps_payload:
+        return RedirectResponse("/pc-control?status=invalid_steps_type", status_code=303)
+    if not all(isinstance(step, dict) for step in steps_payload):
+        return RedirectResponse("/pc-control?status=invalid_step_item", status_code=303)
+    try:
+        global_preconditions_payload = json.loads(global_preconditions_json or "{}")
+    except json.JSONDecodeError:
+        return RedirectResponse("/pc-control?status=invalid_preconditions_json", status_code=303)
+    if not isinstance(global_preconditions_payload, dict):
+        return RedirectResponse("/pc-control?status=invalid_preconditions_type", status_code=303)
+
+    payload = {
+        "steps": _apply_global_preconditions(steps_payload, global_preconditions_payload),
+        "summary_md": summary_md.strip() or None,
+        "rollback_on_failure": str(rollback_on_failure or "true").lower() == "true",
+    }
+    async with httpx.AsyncClient() as client:
+        res = await client.post(
+            f"{API_URL}/pc-control/plan/request",
+            json=payload,
+            headers=get_headers(token),
+        )
+    if res.status_code != 200:
+        return RedirectResponse(f"/pc-control?status=plan_api_error_{res.status_code}", status_code=303)
+    body = res.json() if res.content else {}
+    approval_id = body.get("approval_id")
+    location = "/pc-control?status=plan_pending_approval"
+    if approval_id is not None:
+        location = f"{location}&approval_id={approval_id}"
+    return RedirectResponse(location, status_code=303)
+
+
+@app.post("/pc-control/plan/simulate")
+async def pc_control_plan_simulate(
+    request: Request,
+    steps_json: str = Form("[]"),
+    global_preconditions_json: str = Form("{}"),
+    rollback_on_failure: str | None = Form(default="true"),
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    try:
+        steps_payload = json.loads(steps_json or "[]")
+    except json.JSONDecodeError:
+        return RedirectResponse("/pc-control?status=invalid_steps_json", status_code=303)
+    if not isinstance(steps_payload, list) or not steps_payload:
+        return RedirectResponse("/pc-control?status=invalid_steps_type", status_code=303)
+    if not all(isinstance(step, dict) for step in steps_payload):
+        return RedirectResponse("/pc-control?status=invalid_step_item", status_code=303)
+    try:
+        global_preconditions_payload = json.loads(global_preconditions_json or "{}")
+    except json.JSONDecodeError:
+        return RedirectResponse("/pc-control?status=invalid_preconditions_json", status_code=303)
+    if not isinstance(global_preconditions_payload, dict):
+        return RedirectResponse("/pc-control?status=invalid_preconditions_type", status_code=303)
+
+    payload = {
+        "steps": _apply_global_preconditions(steps_payload, global_preconditions_payload),
+        "rollback_on_failure": str(rollback_on_failure or "true").lower() == "true",
+    }
+    async with httpx.AsyncClient() as client:
+        res = await client.post(
+            f"{API_URL}/pc-control/plan/simulate",
+            json=payload,
+            headers=get_headers(token),
+        )
+    if res.status_code != 200:
+        return RedirectResponse(f"/pc-control?status=plan_sim_api_error_{res.status_code}", status_code=303)
+    body = res.json() if res.content else {}
+    sim_status = str(body.get("status") or "simulated")
+    step_count = len(body.get("steps") or []) if isinstance(body, dict) else 0
+    return RedirectResponse(f"/pc-control?status=plan_{sim_status}_{step_count}", status_code=303)
+
+
+def _apply_global_preconditions(
+    steps: list[dict[str, Any]],
+    global_preconditions: dict[str, Any],
+) -> list[dict[str, Any]]:
+    if not global_preconditions:
+        return steps
+    merged_steps: list[dict[str, Any]] = []
+    for step in steps:
+        step_copy: dict[str, Any] = dict(step)
+        step_preconditions = step_copy.get("preconditions")
+        if isinstance(step_preconditions, dict):
+            merged_preconditions = dict(global_preconditions)
+            merged_preconditions.update(step_preconditions)
+            step_copy["preconditions"] = merged_preconditions
+        else:
+            step_copy["preconditions"] = dict(global_preconditions)
+        merged_steps.append(step_copy)
+    return merged_steps
 
 
 @app.get("/improvements", response_class=HTMLResponse)
@@ -639,6 +1098,23 @@ async def restore_backup(
     return RedirectResponse("/backup", status_code=303)
 
 
+
+
+@app.post("/vault/upload")
+async def vault_upload(request: Request, access_token: str | None = Cookie(default=None)):
+    form = await request.form()
+    file = form.get("file")
+    if not file:
+        return RedirectResponse("/vault/inbox", status_code=303)
+    files = {"file": (file.filename, file.file, file.content_type)}
+    async with httpx.AsyncClient() as client:
+        await client.post(
+            f"{API_URL}/vault/upload",
+            files=files,
+            headers=get_headers(access_token),
+        )
+    return RedirectResponse("/vault/inbox", status_code=303)
+
 @app.get("/vault/inbox", response_class=HTMLResponse)
 async def vault_inbox(request: Request, access_token: str | None = Cookie(default=None)):
     async with httpx.AsyncClient() as client:
@@ -660,6 +1136,25 @@ async def vault_library(request: Request, access_token: str | None = Cookie(defa
         {"request": request, "assets": assets},
     )
 
+
+
+
+@app.post("/vault/export")
+async def vault_export(
+    asset_ids: str = Form(...),
+    target_path: str = Form(...),
+    mode: str = Form("copy"),
+    access_token: str | None = Cookie(default=None),
+):
+    ids = [int(item) for item in asset_ids.split(",") if item.strip().isdigit()]
+    payload = {"asset_ids": ids, "target_path": target_path, "mode": mode}
+    async with httpx.AsyncClient() as client:
+        await client.post(
+            f"{API_URL}/vault/export",
+            json=payload,
+            headers=get_headers(access_token),
+        )
+    return RedirectResponse("/vault/library", status_code=303)
 
 @app.get("/vault/folders", response_class=HTMLResponse)
 async def vault_folders(request: Request, access_token: str | None = Cookie(default=None)):
@@ -1027,6 +1522,71 @@ async def update_learning_goal(
         await client.patch(
             f"{API_URL}/learning/goals/{goal_id}",
             json={"active": active.lower() == "true"},
+            headers=get_headers(access_token),
+        )
+    return RedirectResponse("/learning", status_code=303)
+
+
+@app.post("/learning/implicit-patterns/{pattern}/reset")
+async def reset_learning_implicit_pattern(
+    pattern: str,
+    access_token: str | None = Cookie(default=None),
+):
+    async with httpx.AsyncClient() as client:
+        await client.post(
+            f"{API_URL}/learning/implicit-patterns/{pattern}/reset",
+            headers=get_headers(access_token),
+        )
+    return RedirectResponse("/learning", status_code=303)
+
+
+@app.post("/learning/implicit-patterns/{pattern}/policy")
+async def update_learning_implicit_pattern_policy(
+    pattern: str,
+    policy: str = Form(...),
+    access_token: str | None = Cookie(default=None),
+):
+    async with httpx.AsyncClient() as client:
+        await client.post(
+            f"{API_URL}/learning/implicit-patterns/{pattern}/policy",
+            json={"policy": policy},
+            headers=get_headers(access_token),
+        )
+    return RedirectResponse("/learning", status_code=303)
+
+
+@app.post("/learning/implicit-patterns/{pattern}/reset-policy-stats")
+async def reset_learning_implicit_pattern_policy_stats(
+    pattern: str,
+    access_token: str | None = Cookie(default=None),
+):
+    async with httpx.AsyncClient() as client:
+        await client.post(
+            f"{API_URL}/learning/implicit-patterns/{pattern}/reset-policy-stats",
+            headers=get_headers(access_token),
+        )
+    return RedirectResponse("/learning", status_code=303)
+
+
+@app.post("/learning/implicit-patterns/reset-policy-stats-all")
+async def reset_learning_all_implicit_pattern_policy_stats(
+    access_token: str | None = Cookie(default=None),
+):
+    async with httpx.AsyncClient() as client:
+        await client.post(
+            f"{API_URL}/learning/implicit-patterns/reset-policy-stats-all",
+            headers=get_headers(access_token),
+        )
+    return RedirectResponse("/learning", status_code=303)
+
+
+@app.post("/learning/implicit-patterns/reset-all")
+async def reset_learning_all_implicit_pattern_data(
+    access_token: str | None = Cookie(default=None),
+):
+    async with httpx.AsyncClient() as client:
+        await client.post(
+            f"{API_URL}/learning/implicit-patterns/reset-all",
             headers=get_headers(access_token),
         )
     return RedirectResponse("/learning", status_code=303)
@@ -1523,12 +2083,14 @@ async def approvals_view(
     request: Request,
     access_token: str | None = Cookie(default=None),
 ):
+    token = _resolve_token(request, access_token)
     async with httpx.AsyncClient() as client:
-        res = await client.get(f"{API_URL}/approvals/pending", headers=get_headers(access_token))
+        res = await client.get(f"{API_URL}/approvals/pending", headers=get_headers(token))
     approvals = res.json() if res.status_code == 200 else []
+    approval_feedback = request.query_params.get("approval_feedback")
     return templates.TemplateResponse(
         "approvals.html",
-        {"request": request, "approvals": approvals},
+        {"request": request, "approvals": approvals, "approval_feedback": approval_feedback},
     )
 
 
@@ -1651,30 +2213,73 @@ async def preview_tone(
 
 @app.post("/approvals/{approval_id}/approve")
 async def approve_request(
+    request: Request,
     approval_id: str,
     access_token: str | None = Cookie(default=None),
 ):
+    token = _resolve_token(request, access_token)
+    feedback = "approved"
     async with httpx.AsyncClient() as client:
-        await client.post(
+        res = await client.post(
             f"{API_URL}/approvals/{approval_id}/approve",
-            headers=get_headers(access_token),
+            headers=get_headers(token),
         )
-    return RedirectResponse("/approvals", status_code=303)
+    if res.status_code >= 400:
+        feedback = f"api_error_{res.status_code}"
+    else:
+        body = res.json() if res.content else {}
+        execution_feedback = body.get("execution_feedback") if isinstance(body, dict) else None
+        if isinstance(execution_feedback, dict):
+            kind = str(execution_feedback.get("kind") or "").strip().lower()
+            if bool(execution_feedback.get("fallback_recovered")):
+                feedback = "pc_fallback_recovered"
+            elif kind == "pc_control_action":
+                feedback = "pc_action_executed"
+            elif kind == "pc_control_plan":
+                feedback = "pc_plan_executed"
+    if _is_htmx_request(request) and _is_desk_request(request):
+        return await _render_desk_cards(request, token, feedback)
+    referer = str(request.headers.get("referer") or "").strip().lower()
+    if "/desk" in referer:
+        token_q = request.query_params.get("device_token")
+        location = "/desk"
+        if token_q:
+            location = f"{location}?device_token={token_q}&approval_feedback={feedback}"
+        else:
+            location = f"{location}?approval_feedback={feedback}"
+        return RedirectResponse(location, status_code=303)
+    return RedirectResponse(f"/approvals?approval_feedback={feedback}", status_code=303)
 
 
 @app.post("/approvals/{approval_id}/reject")
 async def reject_request(
+    request: Request,
     approval_id: str,
     reason: str = Form(""),
     access_token: str | None = Cookie(default=None),
 ):
+    token = _resolve_token(request, access_token)
+    feedback = "rejected"
     async with httpx.AsyncClient() as client:
-        await client.post(
+        res = await client.post(
             f"{API_URL}/approvals/{approval_id}/reject",
             json={"reason": reason or None},
-            headers=get_headers(access_token),
+            headers=get_headers(token),
         )
-    return RedirectResponse("/approvals", status_code=303)
+    if res.status_code >= 400:
+        feedback = f"api_error_{res.status_code}"
+    if _is_htmx_request(request) and _is_desk_request(request):
+        return await _render_desk_cards(request, token, feedback)
+    referer = str(request.headers.get("referer") or "").strip().lower()
+    if "/desk" in referer:
+        token_q = request.query_params.get("device_token")
+        location = "/desk"
+        if token_q:
+            location = f"{location}?device_token={token_q}&approval_feedback={feedback}"
+        else:
+            location = f"{location}?approval_feedback={feedback}"
+        return RedirectResponse(location, status_code=303)
+    return RedirectResponse(f"/approvals?approval_feedback={feedback}", status_code=303)
 
 
 @app.post("/calls")
@@ -1901,6 +2506,7 @@ async def _desk_context(request: Request, access_token: str | None) -> dict:
 
     return {
         "token": token,
+        "approval_feedback": request.query_params.get("approval_feedback"),
         "cards": cards,
         "approvals": approvals,
         "timeline": timeline,
@@ -1928,22 +2534,7 @@ async def desk_surface(request: Request, access_token: str | None = Cookie(defau
 @app.get("/desk/partials/cards", response_class=HTMLResponse)
 async def desk_cards_partial(request: Request, access_token: str | None = Cookie(default=None)):
     token = _resolve_token(request, access_token)
-    headers = get_headers(token)
-    async with httpx.AsyncClient() as client:
-        cards_res, approvals_res = await asyncio.gather(
-            client.get(f"{API_URL}/hud/cards", headers=headers),
-            client.get(f"{API_URL}/approvals", headers=headers),
-        )
-    cards = cards_res.json() if cards_res.status_code == 200 else []
-    approvals = approvals_res.json() if approvals_res.status_code == 200 else []
-    return templates.TemplateResponse(
-        "desk_cards.html",
-        {
-            "request": request,
-            "cards": cards,
-            "approvals": approvals,
-        },
-    )
+    return await _render_desk_cards(request, token, request.query_params.get("approval_feedback"))
 
 
 @app.get("/desk/partials/timeline", response_class=HTMLResponse)
@@ -2111,3 +2702,60 @@ async def desk_quick_action(
             headers=get_headers(token),
         )
     return RedirectResponse(request.headers.get("referer", "/desk"), status_code=303)
+
+
+@app.post("/desk/pc-action")
+async def desk_pc_action(
+    request: Request,
+    action: str = Form(...),
+    params_json: str = Form("{}"),
+    summary_md: str = Form(""),
+    access_token: str | None = Cookie(default=None),
+):
+    token = _resolve_token(request, access_token)
+    clean_action = (action or "").strip().lower()
+    if not clean_action:
+        return RedirectResponse(request.headers.get("referer", "/desk"), status_code=303)
+
+    try:
+        params_payload = json.loads(params_json or "{}")
+    except json.JSONDecodeError:
+        return RedirectResponse(request.headers.get("referer", "/desk"), status_code=303)
+    if not isinstance(params_payload, dict):
+        return RedirectResponse(request.headers.get("referer", "/desk"), status_code=303)
+
+    payload = {
+        "action": clean_action,
+        "params": params_payload,
+        "summary_md": summary_md.strip() or f"Desk quick action: {clean_action}",
+    }
+    async with httpx.AsyncClient() as client:
+        await client.post(
+            f"{API_URL}/pc-control/request",
+            json=payload,
+            headers=get_headers(token),
+        )
+    return RedirectResponse(request.headers.get("referer", "/desk"), status_code=303)
+
+
+
+@app.get("/devices", response_class=HTMLResponse)
+async def devices_view(request: Request, access_token: str | None = Cookie(default=None)):
+    token = _resolve_token(request, access_token)
+    devices = []
+    error = None
+    async with httpx.AsyncClient() as client:
+        res = await client.get(f"{API_URL}/devices", headers=get_headers(token))
+    if res.status_code == 200:
+        devices = res.json()
+    else:
+        error = f"API error ({res.status_code})"
+    return templates.TemplateResponse(
+        "devices.html",
+        {
+            "request": request,
+            "devices": devices,
+            "error": error,
+        },
+    )
+

@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_cognitive_mirror.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_cognitive_mirror.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from datetime import datetime, timedelta
 
@@ -54,3 +58,4 @@ def test_cognitive_mirror_weekly_report():
         payload = response.json()
         assert "Weekly Reflection" in payload["summary_md"]
         assert any(metric["label"] == "missed_deadlines" for metric in payload["metrics"])
+

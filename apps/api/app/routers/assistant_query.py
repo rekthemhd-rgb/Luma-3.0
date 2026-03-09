@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from libs.core import folder_rules, governance, knowledge_vault, language, models
@@ -138,7 +138,12 @@ def _search_documents(
         .filter(~models.FileAsset.mime.ilike("video/%"))
     )
     if dialect == "postgresql":
-        base_query = base_query.filter(models.AssetText.search_vector.match(query))
+        base_query = base_query.filter(
+            or_(
+                models.AssetText.search_vector.match(query),
+                func.lower(models.AssetText.text).contains(query_lower),
+            )
+        )
     else:
         base_query = base_query.filter(func.lower(models.AssetText.text).contains(query_lower))
     rows = base_query.limit(limit).all()
@@ -187,7 +192,10 @@ def _search_images(
             }
             for _, asset in matches
         ]
-    embedding = knowledge_vault.query_image_embedding(query)
+    try:
+        embedding = knowledge_vault.query_image_embedding(query)
+    except Exception:
+        embedding = None
     if not embedding:
         return []
     asset_rows = (
@@ -453,7 +461,7 @@ def _parse_action(text: str) -> _SearchAction | None:
     if create_match:
         return _SearchAction(kind="create_folder", query=None, folder_name=create_match.group("folder").strip())
     export_match = re.search(
-        r"exportiere die\s+(?P<count>\d+)\s+besten treffer(?:\s+für\s+(?P<query>.+))?$",
+        r"exportiere die\s+(?P<count>\d+)\s+besten treffer(?:\s+f(?:u|ue|ü|Ã¼)r\s+(?P<query>.+))?$",
         text,
         re.IGNORECASE,
     )
@@ -461,7 +469,7 @@ def _parse_action(text: str) -> _SearchAction | None:
         query = export_match.group("query")
         return _SearchAction(kind="export", query=query, count=int(export_match.group("count")))
     folder_match = re.search(
-        r"pack das in ordner\s+(?P<folder>[^,.;]+?)(?:\s+für\s+(?P<query>.+))?$",
+        r"pack das in ordner\s+(?P<folder>[^,.;]+?)(?:\s+f(?:u|ue|ü|Ã¼)r\s+(?P<query>.+))?$",
         text,
         re.IGNORECASE,
     )

@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_trading.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_trading.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from datetime import datetime
 
@@ -189,3 +193,4 @@ def test_strategy_based_proposal_generates_trade_plan():
         payload = response.json()
         assert "Trend following" in payload["rationale_md"]
     app.dependency_overrides.clear()
+

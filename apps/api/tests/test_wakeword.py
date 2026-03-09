@@ -3,9 +3,9 @@ import os
 from datetime import datetime, timedelta
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_wakeword.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 os.environ.setdefault(
-    "ATLAS_MASTER_KEY",
+    "JARVIS_MASTER_KEY",
     base64.b64encode(b"0123456789abcdef0123456789abcdef").decode("utf-8"),
 )
 
@@ -32,7 +32,7 @@ def _register_device(client: TestClient, headers: dict[str, str]) -> str:
     response = client.post(
         "/devices/register",
         headers=headers,
-        json={"device_type": "phone", "name": "Atlas Remote"},
+        json={"device_type": "phone", "name": "Jarvis Remote"},
     )
     assert response.status_code == 201
     return response.json()["token"]
@@ -147,3 +147,4 @@ def test_wakeword_diagnostics_counters() -> None:
     assert device_stats["false_positives"] == 1
     assert device_stats["misses"] == 1
     assert device_stats["average_latency_ms"] is not None
+

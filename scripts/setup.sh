@@ -13,7 +13,7 @@ fi
 
 if [ ! -f .env ]; then
   cat <<'ENV' > .env
-# Atlas local configuration
+# Jarvis local configuration
 JWT_SECRET=dev-secret
 DEFAULT_OWNER_EMAIL=owner@example.com
 DEFAULT_OWNER_PASSWORD=owner
@@ -23,7 +23,8 @@ ENV
   echo "Created .env with default credentials."
 fi
 
-echo "Starting Atlas services..."
+echo "Starting Jarvis services..."
 docker compose up --build -d
 
-echo "Atlas is starting. UI: http://localhost:3000 | API: http://localhost:8000"
+echo "Jarvis is starting. UI: http://localhost:3000 | API: http://localhost:8000"
+

@@ -3,40 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Atlas Approvals</title>
-    <style>
-      body { font-family: sans-serif; margin: 2rem; }
-      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
-      table { width: 100%; border-collapse: collapse; }
-      th, td { padding: 0.5rem; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
-      textarea { width: 100%; }
-      .actions form { display: inline-block; margin-right: 0.5rem; }
-    </style>
+    <title>Jarvis Approvals</title>
+    {% include "hud_style.html" %}
   </head>
   <body>
-    <h1>Pending Approvals</h1>
-    <p><a href="/">Back to dashboard</a></p>
+    <div class="hud-shell scanline">
+      <header class="hud-header">
+        <div>
+          <h1 class="hud-title">Pending Approvals</h1>
+          <div class="hud-subtitle">Review and confirm high-risk actions.</div>
+        </div>
+        <nav class="hud-nav">
+          <a href="/">Overview</a>
+          <a href="/approvals">Approvals</a>
+          <a href="/devices">Devices</a>
+          <a href="/diagnostics">Diagnostics</a>
+        </nav>
+      </header>
 
-    <section class="card">
-      {% if approvals %}
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Action</th>
-            <th>Summary</th>
-            <th>Payload</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
+      <section class="hud-panel">
+        {% if approval_feedback == "pc_fallback_recovered" %}
+        <div class="status-pill ok">PC fallback recovered. Ask-first lock has been cleared.</div>
+        {% elif approval_feedback == "pc_action_executed" %}
+        <div class="status-pill ok">PC action executed.</div>
+        {% elif approval_feedback == "pc_plan_executed" %}
+        <div class="status-pill ok">PC plan executed.</div>
+        {% elif approval_feedback and approval_feedback.startswith("api_error_") %}
+        <div class="status-pill error">Approval execution failed ({{ approval_feedback }}).</div>
+        {% endif %}
+
+        {% if approvals %}
+        <div class="hud-grid" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));">
           {% for approval in approvals %}
-          <tr>
-            <td>{{ approval.id }}</td>
-            <td>{{ approval.action_type }}</td>
-            <td><pre>{{ approval.summary_md }}</pre></td>
-            <td><pre>{{ approval.action_payload_json }}</pre></td>
-            <td class="actions">
+          <div class="approval-card">
+            <h3>{{ approval.action_type }}</h3>
+            <p>{{ approval.summary_md }}</p>
+            <div class="status-pill warn">{{ approval.status or "pending" }}</div>
+            <pre style="white-space: pre-wrap; color: var(--hud-muted);">{{ approval.action_payload_json }}</pre>
+            <div class="approval-actions">
               <form method="post" action="/approvals/{{ approval.id }}/approve">
                 <button type="submit">Approve</button>
               </form>
@@ -44,14 +48,14 @@
                 <textarea name="reason" rows="2" placeholder="Reason (optional)"></textarea>
                 <button type="submit">Reject</button>
               </form>
-            </td>
-          </tr>
+            </div>
+          </div>
           {% endfor %}
-        </tbody>
-      </table>
-      {% else %}
-      <p>No pending approvals.</p>
-      {% endif %}
-    </section>
+        </div>
+        {% else %}
+        <p>No pending approvals.</p>
+        {% endif %}
+      </section>
+    </div>
   </body>
 </html>

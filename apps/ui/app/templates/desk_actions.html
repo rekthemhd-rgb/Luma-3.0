@@ -20,8 +20,8 @@
   </div>
 </div>
 <div class="action-section">
-  <div class="action-title">Atlas</div>
-  <div class="action-grid atlas-actions">
+  <div class="action-title">Jarvis</div>
+  <div class="action-grid jarvis-actions">
     <form method="post" action="/desk/action" class="action-form">
       <input type="hidden" name="command" value="start capture" />
       <button type="submit" class="action-button">Start Capture</button>
@@ -40,4 +40,51 @@
     </form>
   </div>
 </div>
-<div class="action-hint">Voice examples: “Atlas, start desk vision.”</div>
+<div class="action-section">
+  <div class="action-title">PC Control</div>
+  <div class="action-grid jarvis-actions">
+    <form method="post" action="/desk/pc-action" class="action-form">
+      <input type="hidden" name="action" value="open_url" />
+      <input type="hidden" name="params_json" value='{"url":"http://localhost:3000"}' />
+      <input type="hidden" name="summary_md" value="Open Jarvis Control Room" />
+      <button type="submit" class="action-button">Open Control Room</button>
+    </form>
+    <form method="post" action="/desk/pc-action" class="action-form">
+      <input type="hidden" name="action" value="open_url" />
+      <input type="hidden" name="params_json" value='{"url":"http://localhost:3000/approvals"}' />
+      <input type="hidden" name="summary_md" value="Open approvals page" />
+      <button type="submit" class="action-button">Open Approvals</button>
+    </form>
+    <form method="post" action="/desk/pc-action" class="action-form">
+      <input type="hidden" name="action" value="hotkey" />
+      <input type="hidden" name="params_json" value='{"keys":["ctrl","l"]}' />
+      <input type="hidden" name="summary_md" value="Focus browser address bar" />
+      <button type="submit" class="action-button">Focus Address Bar</button>
+    </form>
+    <form method="get" action="/pc-control" class="action-form">
+      <button type="submit" class="action-button">Open PC Control Console</button>
+    </form>
+  </div>
+</div>
+<div class="action-section">
+  <div class="action-title">Natural PC Intent Chips</div>
+  <div class="action-grid jarvis-actions">
+    <form method="post" action="/desk/action" class="action-form">
+      <input type="hidden" name="command" value="Open Spotify" />
+      <button type="submit" class="action-button">Open Spotify</button>
+    </form>
+    <form method="post" action="/desk/action" class="action-form">
+      <input type="hidden" name="command" value="Close Spotify" />
+      <button type="submit" class="action-button">Close Spotify</button>
+    </form>
+    <form method="post" action="/desk/action" class="action-form">
+      <input type="hidden" name="command" value="switch window" />
+      <button type="submit" class="action-button">Switch Window</button>
+    </form>
+    <form method="post" action="/desk/action" class="action-form">
+      <input type="hidden" name="command" value="Search quarterly OKR template" />
+      <button type="submit" class="action-button">Search Web</button>
+    </form>
+  </div>
+</div>
+<div class="action-hint">Voice examples: "Jarvis, start desk vision." and "Open Spotify".</div>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Autonomy Settings</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      header { display: flex; justify-content: space-between; align-items: center; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      label { display: block; margin: 0.5rem 0; }
+      input, select { width: 320px; max-width: 100%; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Autonomy Settings</h1>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/approvals">Approvals</a>
+      </nav>
+    </header>
+
+    {% if error %}
+    <section class="card">
+      <strong>Error:</strong> {{ error }}
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <form method="post" action="/autonomy">
+        <label>
+          Autonomy level
+          <select name="autonomy_level">
+            {% set level = settings.get("autonomy_level", "L1") %}
+            <option value="L0" {% if level == "L0" %}selected{% endif %}>L0 Observe</option>
+            <option value="L1" {% if level == "L1" %}selected{% endif %}>L1 Prepare</option>
+            <option value="L2" {% if level == "L2" %}selected{% endif %}>L2 Act Low Risk</option>
+            <option value="L3" {% if level == "L3" %}selected{% endif %}>L3 Commit</option>
+          </select>
+        </label>
+
+        <label>
+          Allowed low-risk actions (comma-separated)
+          <input
+            type="text"
+            name="allowed_low_risk_actions"
+            value="{{ settings.get('allowed_low_risk_actions', []) | join(', ') }}"
+          />
+        </label>
+
+        {% set quiet = settings.get("quiet_hours", {}) %}
+        <label>
+          Quiet hours enabled
+          <select name="quiet_hours_enabled">
+            <option value="false" {% if not quiet.get("enabled") %}selected{% endif %}>False</option>
+            <option value="true" {% if quiet.get("enabled") %}selected{% endif %}>True</option>
+          </select>
+        </label>
+
+        <label>
+          Quiet hours start (0-23)
+          <input type="number" min="0" max="23" name="quiet_hours_start" value="{{ quiet.get('start_hour', 22) }}" />
+        </label>
+
+        <label>
+          Quiet hours end (0-23)
+          <input type="number" min="0" max="23" name="quiet_hours_end" value="{{ quiet.get('end_hour', 7) }}" />
+        </label>
+
+        <button type="submit">Save</button>
+      </form>
+    </section>
+  </body>
+</html>

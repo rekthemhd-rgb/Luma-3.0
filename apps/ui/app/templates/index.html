@@ -3,98 +3,86 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Atlas UI</title>
+    <title>Jarvis Control Room</title>
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
-    <style>
-      body { font-family: sans-serif; margin: 2rem; }
-      header { display: flex; justify-content: space-between; align-items: center; }
-      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
-    </style>
+    {% include "hud_style.html" %}
   </head>
   <body>
-    <header>
-      <h1>Atlas Control Plane</h1>
-      <nav>
-        <a href="/scenes">Scenes</a>
-        <a href="/incidents">Incidents</a>
-        <a href="/smalltalk">Smalltalk</a>
-        <a href="/email">Email</a>
-        <a href="/calendar">Calendar</a>
-        <a href="/calls">Calls</a>
-        <a href="/privacy">Privacy</a>
-        <a href="/approvals">Approvals</a>
-        <a href="/backup">Backups</a>
-        <a href="/self-update">Self Update</a>
-        <a href="/diagnostics">Diagnostics</a>
-        <a href="/tones">Tones</a>
-        <a href="/contacts">Contacts</a>
-        <a href="/follow-ups">Follow-ups</a>
-        <a href="/conversations">Conversations</a>
-        <a href="/world">World State</a>
-        <a href="/attention">Attention</a>
-        <a href="/learning">Learning</a>
-        <a href="/timeline">Today Timeline</a>
-        <a href="/smarthome">Smart Home</a>
-        <a href="/trading">Trading</a>
-        <a href="/vault/inbox">Vault Inbox</a>
-        <a href="/vault/library">Vault Library</a>
-        <a href="/vault/folders">Vault Folders</a>
-        <a href="/dev/projects">Dev Copilot</a>
-        <a href="/improvements">Improvements</a>
-        <a href="/ideas">Ideas</a>
-        <a href="/people">People</a>
-        <a href="/people/labels">Face Labels</a>
-        <a href="/vault/videos">Video Search</a>
-      </nav>
-      {% if token %}
-      <form method="post" action="/logout">
-        <button type="submit">Logout</button>
-      </form>
-      {% endif %}
-    </header>
+    <div class="hud-shell scanline">
+      <header class="hud-header">
+        <div>
+          <h1 class="hud-title">Jarvis Control Room</h1>
+          <div class="hud-subtitle">Live overview, approvals, and voice sessions.</div>
+        </div>
+        <nav class="hud-nav">
+          <a href="/">Overview</a>
+          <a href="/approvals">Approvals</a>
+          <a href="/devices">Devices</a>
+          <a href="/diagnostics">Diagnostics</a>
+          <a href="/pc-control">PC Control</a>
+          <a href="/desk">Desk</a>
+          <a href="/world">World State</a>
+          <a href="/setup">Setup</a>
+        </nav>
+      </header>
 
-    <section class="card">
-      <h2>Login</h2>
-      <form method="post" action="/login">
-        <label>Email <input type="email" name="email" required /></label>
-        <label>Password <input type="password" name="password" required /></label>
-        <button type="submit">Sign in</button>
-      </form>
-      <p>Default owner: owner@example.com / owner</p>
-    </section>
+      <div class="hud-grid">
+        <section class="hud-panel">
+          <h2>Status</h2>
+          <div style="display:flex; gap:16px; align-items:center;">
+            <div class="pulse-ring"></div>
+            <div style="flex:1;">
+              <div class="status-pill ok">Systems Online</div>
+              <div class="waveform" style="margin-top:12px;"></div>
+            </div>
+          </div>
+        </section>
 
-    <section class="card">
-      <h2>Create Task</h2>
-      <form method="post" action="/tasks">
-        <label>Name <input type="text" name="name" required /></label>
-        <label>Description <input type="text" name="description" /></label>
-        <button type="submit">Create</button>
-      </form>
-    </section>
+        <section class="hud-panel">
+          <h2>Login</h2>
+          <form method="post" action="/login">
+            <label>Email <input type="email" name="email" required /></label><br />
+            <label>Password <input type="password" name="password" required /></label><br />
+            <button type="submit">Sign in</button>
+          </form>
+          <p class="hud-subtitle">Default owner: owner@example.com / owner</p>
+        </section>
 
-    <section class="card">
-      <h2>Atlas Command</h2>
-      <form method="post" action="/assistant-command">
-        <label>Text <input type="text" name="text" placeholder="Atlas, aktiviere Nachtmodus" required /></label>
-        <button type="submit">Send</button>
-      </form>
-      <p><strong>Current session language:</strong> {{ session_language or "Unknown" }}</p>
-    </section>
+        <section class="hud-panel">
+          <h2>Create Task</h2>
+          <form method="post" action="/tasks">
+            <label>Name <input type="text" name="name" required /></label><br />
+            <label>Description <input type="text" name="description" /></label><br />
+            <button type="submit">Create</button>
+          </form>
+        </section>
 
-    <section id="hud-panel">
-      {% include "hud_cards.html" %}
-    </section>
+        <section class="hud-panel">
+          <h2>Jarvis Command</h2>
+          <form method="post" action="/assistant-command">
+            <label>Text <input type="text" name="text" placeholder="Jarvis, aktiviere Nachtmodus" required /></label><br />
+            <button type="submit">Send</button>
+          </form>
+          <p><strong>Current session language:</strong> {{ session_language or "Unknown" }}</p>
+        </section>
 
-    <section class="card" hx-get="/tasks" hx-trigger="load">
-      Loading tasks...
-    </section>
+        <section class="hud-panel" id="hud-panel">
+          <h2>HUD Cards</h2>
+          {% include "hud_cards.html" %}
+        </section>
+
+        <section class="hud-panel" hx-get="/tasks" hx-trigger="load">
+          Loading tasks...
+        </section>
+      </div>
+    </div>
 
     <script>
       async function refreshHud() {
         const res = await fetch("/hud/cards");
         if (!res.ok) return;
         const html = await res.text();
-        document.getElementById("hud-panel").innerHTML = html;
+        document.getElementById("hud-panel").innerHTML = "<h2>HUD Cards</h2>" + html;
       }
 
       refreshHud();

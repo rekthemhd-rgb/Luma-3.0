@@ -44,7 +44,8 @@ GOAL_TYPES = {
     "schedule_meeting",
     "reschedule_meeting",
     "propose_times",
-    "improve_atlas",
+    "prepare_email_reply",
+    "improve_jarvis",
 }
 
 
@@ -103,7 +104,16 @@ def plan_goal(goal_type: str, payload: dict[str, Any]) -> ExecutionPlan:
                 params=payload,
             )
         ]
-    elif goal_type == "improve_atlas":
+    elif goal_type == "prepare_email_reply":
+        steps = [
+            PlanStep(
+                name="prepare-email-reply",
+                action="send_email",
+                params=payload,
+                requires_confirmation=True,
+            )
+        ]
+    elif goal_type == "improve_jarvis":
         steps = [
             PlanStep(
                 name="capture-request",
@@ -143,3 +153,4 @@ def plan_goal(goal_type: str, payload: dict[str, Any]) -> ExecutionPlan:
         ]
 
     return ExecutionPlan(steps=steps)
+

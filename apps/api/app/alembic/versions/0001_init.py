@@ -7,6 +7,7 @@ Create Date: 2024-01-01 00:00:00.000000
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 revision = "0001"
 down_revision = None
@@ -15,12 +16,28 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.execute(
+        "DO $$ BEGIN "
+        "CREATE TYPE userrole AS ENUM ('OWNER','OPERATOR','GUEST'); "
+        "EXCEPTION WHEN duplicate_object THEN NULL; "
+        "END $$;"
+    )
+    op.execute(
+        "DO $$ BEGIN "
+        "CREATE TYPE taskstatus AS ENUM ('PENDING','RUNNING','SUCCESS','FAILED'); "
+        "EXCEPTION WHEN duplicate_object THEN NULL; "
+        "END $$;"
+    )
     op.create_table(
         "users",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("email", sa.String(length=255), nullable=False),
         sa.Column("hashed_password", sa.String(length=255), nullable=False),
-        sa.Column("role", sa.Enum("OWNER", "OPERATOR", "GUEST", name="userrole"), nullable=False),
+        sa.Column(
+            "role",
+            postgresql.ENUM("OWNER", "OPERATOR", "GUEST", name="userrole", create_type=False),
+            nullable=False,
+        ),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
@@ -46,7 +63,11 @@ def upgrade() -> None:
         "task_runs",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("task_id", sa.Integer(), sa.ForeignKey("tasks.id"), nullable=False),
-        sa.Column("status", sa.Enum("PENDING", "RUNNING", "SUCCESS", "FAILED", name="taskstatus"), nullable=False),
+        sa.Column(
+            "status",
+            postgresql.ENUM("PENDING", "RUNNING", "SUCCESS", "FAILED", name="taskstatus", create_type=False),
+            nullable=False,
+        ),
         sa.Column("started_at", sa.DateTime(), nullable=True),
         sa.Column("finished_at", sa.DateTime(), nullable=True),
     )
@@ -56,7 +77,11 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("task_run_id", sa.Integer(), sa.ForeignKey("task_runs.id"), nullable=False),
         sa.Column("name", sa.String(length=255), nullable=False),
-        sa.Column("status", sa.Enum("PENDING", "RUNNING", "SUCCESS", "FAILED", name="taskstatus"), nullable=False),
+        sa.Column(
+            "status",
+            postgresql.ENUM("PENDING", "RUNNING", "SUCCESS", "FAILED", name="taskstatus", create_type=False),
+            nullable=False,
+        ),
         sa.Column("output", sa.Text(), nullable=True),
     )
 
@@ -111,5 +136,5 @@ def downgrade() -> None:
     op.drop_table("devices")
     op.drop_index("ix_users_email", table_name="users")
     op.drop_table("users")
-    sa.Enum(name="taskstatus").drop(op.get_bind(), checkfirst=False)
-    sa.Enum(name="userrole").drop(op.get_bind(), checkfirst=False)
+    postgresql.ENUM(name="taskstatus").drop(op.get_bind(), checkfirst=True)
+    postgresql.ENUM(name="userrole").drop(op.get_bind(), checkfirst=True)

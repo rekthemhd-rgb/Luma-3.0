@@ -1,7 +1,7 @@
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_devices_auth.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -77,3 +77,4 @@ def test_device_admin_endpoints_require_owner_or_operator() -> None:
     owner_headers = _login(client, "owner@example.com", "owner-pass")
     response = client.get(f"/devices/{device_id}", headers=owner_headers)
     assert response.status_code == 200
+

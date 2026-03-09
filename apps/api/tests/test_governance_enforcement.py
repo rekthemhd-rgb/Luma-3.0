@@ -4,9 +4,13 @@ from datetime import datetime
 import hashlib
 
 key_bytes = b"0123456789abcdef0123456789abcdef"
-os.environ.setdefault("ATLAS_MASTER_KEY", base64.b64encode(key_bytes).decode("utf-8"))
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_MASTER_KEY", base64.b64encode(key_bytes).decode("utf-8"))
+TEST_DB_PATH = os.path.abspath("./test_governance_enforcement.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_governance_enforcement.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -105,3 +109,4 @@ def test_trade_approval_requires_action_intent():
     )
     assert response.status_code == 403
     assert response.json()["detail"] == "Approval request missing action intent"
+

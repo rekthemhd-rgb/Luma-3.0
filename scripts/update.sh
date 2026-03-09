@@ -11,10 +11,11 @@ if ! command -v docker compose >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Rebuilding Atlas services..."
+echo "Rebuilding Jarvis services..."
 docker compose pull --ignore-pull-failures
 sed -n '1,5p' .env >/dev/null 2>&1 || true
 
 docker compose up --build -d
 
-echo "Atlas updated. UI: http://localhost:3000 | API: http://localhost:8000"
+echo "Jarvis updated. UI: http://localhost:3000 | API: http://localhost:8000"
+

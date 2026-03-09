@@ -5,6 +5,7 @@ from typing import Iterable
 
 
 def extract_entities(text: str) -> list[dict]:
+    text = (text or "").replace("\\n", "\n")
     candidates: list[dict] = []
     candidates.extend(_extract_project_tags(text))
     candidates.extend(_extract_document_references(text))
@@ -23,7 +24,7 @@ def _extract_project_tags(text: str) -> list[dict]:
 
 
 def _extract_document_references(text: str) -> list[dict]:
-    pattern = r"\\b[\\w\\-]+\\.(pdf|docx|pptx|xlsx|txt|md)\\b"
+    pattern = r"\b[\w\-]+\.(pdf|docx|pptx|xlsx|txt|md)\b"
     refs = {match.group(0) for match in re.finditer(pattern, text, re.IGNORECASE)}
     return [_entity("DocumentReference", ref, reason="Filename mention") for ref in sorted(refs)]
 
@@ -48,9 +49,9 @@ def _extract_decisions(text: str) -> list[dict]:
 
 def _extract_people(text: str) -> list[dict]:
     names = set()
-    for match in re.finditer(r"\\b[A-ZÄÖÜ][a-zäöü]+\\b", text):
+    for match in re.finditer(r"\b[A-Z][a-z]+\b", text):
         token = match.group(0)
-        if token.lower() in {"atlas", "ich"}:
+        if token.lower() in {"jarvis", "ich"}:
             continue
         names.add(token)
     return [_entity("Person", name, reason="Capitalized name") for name in sorted(names)]
@@ -75,3 +76,4 @@ def _dedupe(entities: Iterable[dict]) -> list[dict]:
         seen.add(entity["id"])
         output.append(entity)
     return output
+

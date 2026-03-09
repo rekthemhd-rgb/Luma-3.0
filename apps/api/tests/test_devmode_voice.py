@@ -4,9 +4,9 @@ import base64
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_devmode.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 os.environ.setdefault(
-    "ATLAS_MASTER_KEY",
+    "JARVIS_MASTER_KEY",
     base64.b64encode(b"0123456789abcdef0123456789abcdef").decode("utf-8"),
 )
 
@@ -42,7 +42,7 @@ def test_devmode_voice_flow_triggers_safe_apply(monkeypatch) -> None:
     response = client.post(
         "/assistant/command",
         headers={"Authorization": f"Bearer {token}"},
-        json={"text": "Atlas, implement: add export button", "channel": "voice", "push_to_talk": True},
+        json={"text": "Jarvis, implement: add export button", "channel": "voice", "push_to_talk": True},
     )
     assert response.status_code == 200
     assert "Approval ID" in response.json()["text"]
@@ -81,3 +81,4 @@ def test_devmode_voice_flow_triggers_safe_apply(monkeypatch) -> None:
     payload = approve.json()
     assert payload["action_payload_json"]["safe_apply"]["status"] == "success"
     assert called["count"] == 1
+

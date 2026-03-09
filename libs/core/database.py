@@ -9,10 +9,15 @@ from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "postgresql+psycopg://atlas:atlas@db:5432/atlas",
+    "postgresql+psycopg://jarvis:jarvis@db:5432/jarvis",
 )
 
-engine = create_engine(DATABASE_URL, future=True)
+_engine_kwargs: dict = {"future": True}
+if DATABASE_URL.startswith("postgresql+psycopg://"):
+    # Avoid flaky "cached plan must not change result type" failures in long test runs.
+    _engine_kwargs["connect_args"] = {"prepare_threshold": None}
+
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
 SessionLocal = sessionmaker(bind=engine, class_=Session, expire_on_commit=False)
 
 Base = declarative_base()
@@ -29,3 +34,4 @@ def get_session() -> Generator[Session, None, None]:
         raise
     finally:
         session.close()
+

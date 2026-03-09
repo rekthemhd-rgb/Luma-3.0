@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_alexa.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_alexa.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 import httpx
 from fastapi.testclient import TestClient
@@ -67,3 +71,4 @@ def test_alexa_proxy_client_posts_command():
     assert captured["url"] == "https://proxy.example.com/execute"
     assert captured["auth"] == "Bearer secret"
     client.close()
+

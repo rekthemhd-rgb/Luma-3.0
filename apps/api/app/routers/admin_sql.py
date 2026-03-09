@@ -19,7 +19,7 @@ MAX_ROWS = 200
 
 
 def _is_enabled() -> bool:
-    return os.getenv("ATLAS_SQL_EXPLORER_ENABLED", "false").lower() == "true"
+    return os.getenv("JARVIS_SQL_EXPLORER_ENABLED", "false").lower() == "true"
 
 
 def _is_select_query(query: str) -> bool:
@@ -76,3 +76,4 @@ def run_sql(
         duration_ms=duration_ms,
         warning=warning,
     )
+

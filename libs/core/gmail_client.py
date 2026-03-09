@@ -13,16 +13,35 @@ class GmailClient:
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._token}"}
 
-    def search(self, query: str) -> list[EmailMessage]:
+    def search(self, query: str, max_results: int = 10) -> list[EmailMessage]:
         url = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
-        params = {"q": query, "maxResults": 10}
-        response = httpx.get(url, params=params, headers=self._headers(), timeout=10)
-        response.raise_for_status()
-        messages = response.json().get("messages", [])
-        results = []
-        for message in messages:
-            msg = self.read(message["id"])
-            results.append(msg)
+        results: list[EmailMessage] = []
+        next_page_token: str | None = None
+        page_size = 500 if max_results > 500 else max(1, max_results)
+        while len(results) < max_results:
+            params = {"q": query, "maxResults": page_size}
+            if next_page_token:
+                params["pageToken"] = next_page_token
+            response = httpx.get(url, params=params, headers=self._headers(), timeout=10)
+            response.raise_for_status()
+            payload = response.json()
+            batch = payload.get("messages", [])
+            if not batch:
+                break
+            for message in batch:
+                message_id = message.get("id")
+                if not message_id:
+                    continue
+                try:
+                    msg = self.read(message_id)
+                except Exception:
+                    continue
+                results.append(msg)
+                if len(results) >= max_results:
+                    break
+            next_page_token = payload.get("nextPageToken")
+            if not next_page_token:
+                break
         return results
 
     def read(self, message_id: str) -> EmailMessage:
@@ -39,6 +58,8 @@ class GmailClient:
             from_email=headers.get("from", ""),
             to=headers.get("to", "").split(", ") if headers.get("to") else [],
             received_at=headers.get("date", ""),
+            headers=headers,
+            label_ids=payload.get("labelIds", []),
         )
 
     def thread(self, thread_id: str) -> list[EmailMessage]:
@@ -58,6 +79,8 @@ class GmailClient:
                     from_email=headers.get("from", ""),
                     to=headers.get("to", "").split(", ") if headers.get("to") else [],
                     received_at=headers.get("date", ""),
+                    headers=headers,
+                    label_ids=message.get("labelIds", []),
                 )
             )
         return results
@@ -78,6 +101,24 @@ class GmailClient:
     def send_draft(self, draft_id: str) -> None:
         url = f"https://gmail.googleapis.com/gmail/v1/users/me/drafts/{draft_id}/send"
         response = httpx.post(url, headers=self._headers(), timeout=10)
+        response.raise_for_status()
+
+
+    def archive_message(self, message_id: str) -> None:
+        url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{message_id}/modify"
+        payload = {"removeLabelIds": ["INBOX"]}
+        response = httpx.post(url, headers=self._headers(), json=payload, timeout=10)
+        response.raise_for_status()
+
+    def trash_message(self, message_id: str) -> None:
+        url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{message_id}/trash"
+        response = httpx.post(url, headers=self._headers(), timeout=10)
+        response.raise_for_status()
+
+    def mark_read(self, message_id: str) -> None:
+        url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{message_id}/modify"
+        payload = {"removeLabelIds": ["UNREAD"]}
+        response = httpx.post(url, headers=self._headers(), json=payload, timeout=10)
         response.raise_for_status()
 
 

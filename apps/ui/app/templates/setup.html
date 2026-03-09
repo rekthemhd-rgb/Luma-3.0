@@ -1,105 +1,31 @@
 <!DOCTYPE html>
 <html>
   <head>
-    <title>Atlas Setup Wizard</title>
+    <title>Jarvis Pairing</title>
     <style>
       body { font-family: system-ui, sans-serif; margin: 2rem; }
-      .step { border: 1px solid #ddd; padding: 1rem; margin-bottom: 1rem; }
-      .completed { background: #f3fff3; }
-      label { display: block; margin: 0.5rem 0 0.25rem; }
-      input[type="text"], input[type="password"] { width: 100%; padding: 0.5rem; }
+      .panel { border: 1px solid #ddd; padding: 1rem; margin-bottom: 1rem; }
+      .token { font-family: monospace; background: #f7f7f7; padding: 0.5rem; display: inline-block; }
       button { margin-top: 0.5rem; }
-      .token { font-family: monospace; background: #f7f7f7; padding: 0.5rem; }
     </style>
   </head>
   <body>
-    <h1>Setup Wizard</h1>
-    <p>Complete the steps below to finish initial configuration.</p>
-    <p><strong>VPN first:</strong> For remote devices, connect to your Atlas host via VPN before pairing tokens.</p>
-    <div class="step">
-      <strong>Wakeword status</strong>
-      <ul>
-        <li>Wakeword detection runs on Atlas clients (mobile, desktop, glasses).</li>
-        <li>Push-to-talk is always available as a fallback.</li>
-        <li>Pair clients in the device step below to enable wakeword sessions.</li>
-      </ul>
-    </div>
-
-    {% if pairing_token %}
-      <div class="step">
-        <strong>Pairing token</strong>
-        <div class="token">{{ pairing_token }}</div>
+    <h1>Jarvis Pairing</h1>
+    <div class="panel">
+      <p>Erzeuge einen 6-stelligen Pairing-Code und trage ihn in der App ein.</p>
+      <form method="post" action="/setup/pairing/start">
+        <button type="submit">6-stelligen Code erzeugen</button>
+      </form>
+      {% if pairing_code %}
+        <p>Pairing-Code:</p>
+        <div class="token">{{ pairing_code }}</div>
         {% if pairing_expires_at %}
-          <p>Expires at: {{ pairing_expires_at }}</p>
+          <p>Gueltig bis: {{ pairing_expires_at }}</p>
         {% endif %}
-        {% if pairing_qr %}
-          <img src="{{ pairing_qr }}" alt="Pairing QR code" />
-          <p>Scan this QR with Atlas Remote to fetch the device token.</p>
-        {% endif %}
-      </div>
-    {% endif %}
-
-    {% for step in status.steps %}
-      <div class="step {% if step.completed %}completed{% endif %}">
-        <h2>{{ step.step.replace("_", " ").title() }}</h2>
-        <p>Status: {{ "Complete" if step.completed else "Pending" }}</p>
-        {% if step.step == "create_owner" %}
-          <form method="post" action="/setup/complete">
-            <input type="hidden" name="step" value="create_owner" />
-            <label>Email</label>
-            <input type="text" name="owner_email" required />
-            <label>Password</label>
-            <input type="password" name="owner_password" required />
-            <button type="submit">Create Owner</button>
-          </form>
-        {% elif step.step == "pair_device" %}
-          <form method="post" action="/setup/complete">
-            <input type="hidden" name="step" value="pair_device" />
-            <label>Device name</label>
-            <input type="text" name="device_name" value="Atlas Remote" required />
-            <label>Device type</label>
-            <input type="text" name="device_type" value="phone" required />
-            <label>Scopes (comma separated)</label>
-            <input
-                type="text"
-                name="device_scopes"
-                value="events:read,hud:read,voice:write,location:write,approvals:write"
-            />
-            <button type="submit">Generate Pairing QR</button>
-          </form>
-        {% elif step.step == "language_defaults" %}
-          <form method="post" action="/setup/complete">
-            <input type="hidden" name="step" value="language_defaults" />
-            <label>Language</label>
-            <input type="text" name="language" value="en" />
-            <button type="submit">Save Language</button>
-          </form>
-        {% elif step.step == "privacy_policy" %}
-          <form method="post" action="/setup/complete">
-            <input type="hidden" name="step" value="privacy_policy" />
-            <label>Store audio default (true/false)</label>
-            <input type="text" name="store_audio_default" value="false" />
-            <label>Store transcript default (true/false)</label>
-            <input type="text" name="store_transcript_default" value="true" />
-            <label>Retention days (transcripts)</label>
-            <input type="text" name="retention_days_transcripts" value="30" />
-            <label>Retention days (summaries)</label>
-            <input type="text" name="retention_days_summaries" value="365" />
-            <label>Retention days (vision observations)</label>
-            <input type="text" name="retention_days_vision_observations" value="7" />
-            <label>Retention days (vision snapshots)</label>
-            <input type="text" name="retention_days_vision_snapshots" value="30" />
-            <button type="submit">Save Privacy Policy</button>
-          </form>
-        {% elif step.step == "diagnostics" %}
-          <form method="post" action="/setup/diagnostics">
-            <button type="submit">Run Diagnostics</button>
-          </form>
-          {% if step.metadata %}
-            <pre>{{ step.metadata | tojson(indent=2) }}</pre>
-          {% endif %}
-        {% endif %}
-      </div>
-    {% endfor %}
+      {% endif %}
+      {% if request.query_params.get('pairing_error') %}
+        <p>Fehler: {{ request.query_params.get('pairing_error') }}</p>
+      {% endif %}
+    </div>
   </body>
 </html>

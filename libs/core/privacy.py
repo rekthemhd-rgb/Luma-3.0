@@ -59,31 +59,19 @@ def purge_expired_conversation_data(
         summary_cutoff = now - timedelta(days=policy.retention_days_summaries)
         temp_cutoff = now - timedelta(hours=TEMP_BUFFER_TTL_HOURS)
 
-        transcript_sessions = (
-            select(models.ConversationSession.id)
-            .where(
-                models.ConversationSession.user_id == policy.user_id,
-                models.ConversationSession.started_at <= transcript_cutoff,
-            )
-            .subquery()
+        transcript_sessions = select(models.ConversationSession.id).where(
+            models.ConversationSession.user_id == policy.user_id,
+            models.ConversationSession.started_at <= transcript_cutoff,
         )
-        summary_sessions = (
-            select(models.ConversationSession.id)
-            .where(
-                models.ConversationSession.user_id == policy.user_id,
-                models.ConversationSession.started_at <= summary_cutoff,
-            )
-            .subquery()
+        summary_sessions = select(models.ConversationSession.id).where(
+            models.ConversationSession.user_id == policy.user_id,
+            models.ConversationSession.started_at <= summary_cutoff,
         )
-        temp_sessions = (
-            select(models.ConversationSession.id)
-            .where(
-                models.ConversationSession.user_id == policy.user_id,
-                models.ConversationSession.ended_at.isnot(None),
-                models.ConversationSession.ended_at <= temp_cutoff,
-                models.ConversationSession.status != models.ConversationStatus.SAVE,
-            )
-            .subquery()
+        temp_sessions = select(models.ConversationSession.id).where(
+            models.ConversationSession.user_id == policy.user_id,
+            models.ConversationSession.ended_at.isnot(None),
+            models.ConversationSession.ended_at <= temp_cutoff,
+            models.ConversationSession.status != models.ConversationStatus.SAVE,
         )
 
         deleted_segments += (
@@ -136,10 +124,8 @@ def purge_expired_vision_data(
         observation_cutoff = now - timedelta(days=policy.retention_days_vision_observations)
         snapshot_cutoff = now - timedelta(days=policy.retention_days_vision_snapshots)
 
-        session_ids = (
-            select(models.VisionSession.id)
-            .where(models.VisionSession.user_id == policy.user_id)
-            .subquery()
+        session_ids = select(models.VisionSession.id).where(
+            models.VisionSession.user_id == policy.user_id
         )
 
         deleted_observations += (

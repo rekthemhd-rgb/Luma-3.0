@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from libs.core import models
+from libs.core import autonomy, models
 from libs.core.schemas import (
     ApprovalRequestRead,
     PersonAssignCurrentFaceRequest,
@@ -203,6 +203,18 @@ def forget_person(
     label = session.get(models.PersonLabel, label_id)
     if not label or label.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person label not found")
+    approval = autonomy.ensure_approved_or_request(
+        session,
+        user.id,
+        "delete_data",
+        {"kind": "person_label_forget", "label_id": label_id},
+        summary_md=f"Forget person label {label_id}",
+    )
+    if approval:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"approval_id": approval.id, "message": "Approval required to forget person"},
+        )
     deleted = (
         session.query(models.FaceEmbedding)
         .filter(models.FaceEmbedding.person_label_id == label.id)

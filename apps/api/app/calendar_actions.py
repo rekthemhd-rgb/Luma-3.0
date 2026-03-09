@@ -39,6 +39,8 @@ def apply_calendar_action(
         event_id = payload.get("event_id")
         if not event_id:
             return None
+        if payload.get("changes"):
+            return tool.update_event(event_id, payload.get("changes") or {})
         changes = {
             "start": {"dateTime": option.get("start", "")},
             "end": {"dateTime": option.get("end", "")},

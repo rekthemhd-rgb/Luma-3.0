@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 import secrets
 from datetime import datetime, timedelta
+import json
+from urllib.parse import urlencode
 
 import httpx
 import redis
@@ -16,10 +18,14 @@ from libs.core.schemas import (
     SetupDiagnosticsResponse,
     SetupStateRead,
     SetupStatusResponse,
+    OnboardingEmailIndexRequest,
+    OnboardingPreferencesRequest,
+    OnboardingRootsRequest,
 )
 from libs.core.security import hash_password
 
-from ..deps import _hash_device_token, get_db
+from ..deps import _hash_device_token, get_current_user, get_db
+from ..world_jobs import create_world_index_job, enqueue_world_index_job
 
 router = APIRouter(prefix="/setup", tags=["setup"])
 
@@ -32,6 +38,9 @@ SETUP_STEPS = [
 ]
 
 PAIRING_TTL_MINUTES = 15
+ONBOARDING_FILES_KEY = "onboarding_files_roots"
+ONBOARDING_IMAGES_KEY = "onboarding_images_roots"
+ONBOARDING_PREFS_KEY = "onboarding_preferences"
 
 
 def _get_owner(session: Session) -> models.User | None:
@@ -77,6 +86,37 @@ def _upsert_setting(session: Session, key: str, value: str) -> None:
         session.add(setting)
         return
     session.add(models.Setting(key=key, value=value))
+
+
+def _get_json_setting(session: Session, key: str, default: dict | list) -> dict | list:
+    row = session.query(models.Setting).filter(models.Setting.key == key).first()
+    if not row or not row.value:
+        return default
+    try:
+        payload = json.loads(row.value)
+    except json.JSONDecodeError:
+        return default
+    if isinstance(default, list) and isinstance(payload, list):
+        return payload
+    if isinstance(default, dict) and isinstance(payload, dict):
+        return payload
+    return default
+
+
+def _upsert_json_setting(session: Session, key: str, payload: dict | list) -> None:
+    compact = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
+    if len(compact) > 250:
+        if isinstance(payload, dict):
+            trimmed = {}
+            for k, value in payload.items():
+                if isinstance(value, str):
+                    trimmed[k] = value[:64]
+                elif isinstance(value, list):
+                    trimmed[k] = [str(item)[:80] for item in value[:3]]
+            compact = json.dumps(trimmed, separators=(",", ":"), ensure_ascii=True)
+        elif isinstance(payload, list):
+            compact = json.dumps([str(item)[:80] for item in payload[:3]], separators=(",", ":"), ensure_ascii=True)
+    _upsert_setting(session, key, compact[:250])
 
 
 def _state_to_read(state: models.SetupState | None, step: str) -> SetupStateRead:
@@ -152,7 +192,7 @@ def complete_step(
         except (RuntimeError, ValueError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="ATLAS_MASTER_KEY required to encrypt device tokens",
+                detail="JARVIS_MASTER_KEY required to encrypt device tokens",
             ) from exc
         pairing_token = secrets.token_urlsafe(20)
         pairing = models.DevicePairing(
@@ -257,3 +297,151 @@ def run_diagnostics(session: Session = Depends(get_db)):
     if not ok:
         state.completed_at = None
     return SetupDiagnosticsResponse(ok=ok, results=results)
+
+
+@router.get("/onboarding")
+def onboarding_status(
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    files_roots = _get_json_setting(session, ONBOARDING_FILES_KEY, [])
+    image_roots = _get_json_setting(session, ONBOARDING_IMAGES_KEY, [])
+    prefs = _get_json_setting(session, ONBOARDING_PREFS_KEY, {})
+    gmail_connected = (
+        session.query(models.OAuthAccount)
+        .filter(models.OAuthAccount.user_id == user.id, models.OAuthAccount.provider == "google")
+        .count()
+        > 0
+    )
+    return {
+        "single_user": True,
+        "steps": {
+            "files": {"configured": bool(files_roots), "roots": files_roots},
+            "email": {"connected": gmail_connected},
+            "images": {"configured": bool(image_roots), "roots": image_roots},
+            "preferences": {"configured": bool(prefs), "values": prefs},
+        },
+    }
+
+
+@router.post("/onboarding/files")
+def onboarding_files(
+    payload: OnboardingRootsRequest,
+    session: Session = Depends(get_db),
+    _: models.User = Depends(get_current_user),
+):
+    roots = [str(root).strip() for root in payload.roots if str(root).strip()]
+    _upsert_json_setting(session, ONBOARDING_FILES_KEY, roots)
+    _set_state(session, "onboarding_files", metadata={"roots": roots})
+    return {"status": "ok", "roots": roots}
+
+
+@router.post("/onboarding/files/run_index")
+def onboarding_files_run_index(
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    roots = _get_json_setting(session, ONBOARDING_FILES_KEY, [])
+    run = create_world_index_job(
+        session,
+        user.id,
+        "files",
+        {"roots": roots, "enable_ocr": False},
+    )
+    enqueue_world_index_job(run)
+    return {"status": "queued", "job_id": run.id}
+
+
+@router.post("/onboarding/email/connect")
+def onboarding_email_connect(
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    connected = (
+        session.query(models.OAuthAccount)
+        .filter(models.OAuthAccount.user_id == user.id, models.OAuthAccount.provider == "google")
+        .count()
+        > 0
+    )
+    if connected:
+        return {"status": "connected"}
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "")
+    redirect_uri = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/connectors/google/callback")
+    if not client_id:
+        raise HTTPException(status_code=400, detail="Missing Google client id")
+    scope = " ".join(
+        [
+            "https://www.googleapis.com/auth/gmail.readonly",
+            "https://www.googleapis.com/auth/gmail.modify",
+            "https://www.googleapis.com/auth/gmail.send",
+            "https://www.googleapis.com/auth/calendar",
+        ]
+    )
+    auth_url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(
+        {
+            "client_id": client_id,
+            "response_type": "code",
+            "redirect_uri": redirect_uri,
+            "scope": scope,
+            "state": f"user:{user.id}",
+            "access_type": "offline",
+            "prompt": "select_account consent",
+        }
+    )
+    return {"status": "pending_oauth", "auth_url": auth_url}
+
+
+@router.post("/onboarding/email/run_index")
+def onboarding_email_run_index(
+    payload: OnboardingEmailIndexRequest,
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    run = create_world_index_job(
+        session,
+        user.id,
+        "email",
+        {"max_messages": payload.max_messages, "since_days": payload.since_days},
+    )
+    enqueue_world_index_job(run)
+    return {"status": "queued", "job_id": run.id}
+
+
+@router.post("/onboarding/images")
+def onboarding_images(
+    payload: OnboardingRootsRequest,
+    session: Session = Depends(get_db),
+    _: models.User = Depends(get_current_user),
+):
+    roots = [str(root).strip() for root in payload.roots if str(root).strip()]
+    _upsert_json_setting(session, ONBOARDING_IMAGES_KEY, roots)
+    _set_state(session, "onboarding_images", metadata={"roots": roots})
+    return {"status": "ok", "roots": roots}
+
+
+@router.post("/onboarding/images/run_index")
+def onboarding_images_run_index(
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    roots = _get_json_setting(session, ONBOARDING_IMAGES_KEY, [])
+    run = create_world_index_job(session, user.id, "images", {"roots": roots})
+    enqueue_world_index_job(run)
+    return {"status": "queued", "job_id": run.id}
+
+
+@router.post("/onboarding/preferences")
+def onboarding_preferences(
+    payload: OnboardingPreferencesRequest,
+    session: Session = Depends(get_db),
+    _: models.User = Depends(get_current_user),
+):
+    prefs = {
+        "default_language": payload.default_language or "de",
+        "timezone": payload.timezone or "Europe/Berlin",
+        "tone_preset": payload.tone_preset or "balanced",
+    }
+    _upsert_json_setting(session, ONBOARDING_PREFS_KEY, prefs)
+    _set_state(session, "onboarding_preferences", metadata=prefs)
+    return {"status": "ok", "preferences": prefs}
+

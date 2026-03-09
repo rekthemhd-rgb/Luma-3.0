@@ -9,7 +9,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-logger = logging.getLogger("atlas.deskcam.pointer")
+logger = logging.getLogger("jarvis.deskcam.pointer")
 
 
 @dataclass(frozen=True)
@@ -193,3 +193,4 @@ def save_calibration(path: str | None, calibration: Calibration) -> None:
     calibration_path = Path(path)
     calibration_path.parent.mkdir(parents=True, exist_ok=True)
     calibration_path.write_text(json.dumps(calibration.clamp().to_dict(), indent=2))
+

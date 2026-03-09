@@ -21,17 +21,17 @@ async def stream_events(
     async def event_generator():
         current = last_event_id or last_id or "0-0"
         backlog = await asyncio.to_thread(event_bus.since, current)
+        emitted = False
         for event in backlog:
+            emitted = True
             current = event.id
             yield format_sse(event)
-        while True:
-            if await request.is_disconnected():
-                break
-            events = await asyncio.to_thread(event_bus.read_blocking, current)
-            for event in events:
-                current = event.id
-                yield format_sse(event)
-            if not events:
-                await asyncio.sleep(0.25)
+        if last_event_id:
+            return
+        if emitted or await request.is_disconnected():
+            return
+        events = await asyncio.to_thread(event_bus.read_blocking, current, 250, 20)
+        for event in events:
+            yield format_sse(event)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

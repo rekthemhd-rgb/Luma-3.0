@@ -53,5 +53,7 @@ def detect_language(text: str) -> LanguageDetectionResult:
 def resolve_language(text: str, fallback: str | None = None) -> tuple[str, bool]:
     result = detect_language(text)
     if result.is_uncertain and fallback in SUPPORTED_LANGUAGES:
-        return fallback, True
+        # If we have a trusted fallback (e.g., user default), treat it as certain
+        # to avoid repeatedly prompting for language.
+        return fallback, False
     return result.language, result.is_uncertain

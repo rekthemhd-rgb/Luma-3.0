@@ -6,7 +6,7 @@ if os.path.exists(TEST_DB_PATH):
     os.remove(TEST_DB_PATH)
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_vision.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -42,7 +42,7 @@ def test_vision_question_uses_latest_observation():
     response = client.post(
         "/assistant/command",
         headers=headers,
-        json={"text": "Atlas, was sehe ich hier?", "channel": "voice", "push_to_talk": True},
+        json={"text": "Jarvis, was sehe ich hier?", "channel": "voice", "push_to_talk": True},
     )
     assert response.status_code == 200
     assert "Werkbank" in response.json()["text"]
@@ -50,7 +50,8 @@ def test_vision_question_uses_latest_observation():
     read_text = client.post(
         "/assistant/command",
         headers=headers,
-        json={"text": "Atlas, lies mir den Text vor.", "channel": "voice", "push_to_talk": True},
+        json={"text": "Jarvis, lies mir den Text vor.", "channel": "voice", "push_to_talk": True},
     )
     assert read_text.status_code == 200
     assert "Schritt 2" in read_text.json()["text"]
+

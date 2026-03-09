@@ -3,40 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Atlas Attention Feed</title>
-    <style>
-      body { font-family: sans-serif; margin: 2rem; }
-      header { display: flex; justify-content: space-between; align-items: center; }
-      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
-      .muted { color: #666; font-size: 0.9rem; }
-      form { margin-top: 0.5rem; }
-    </style>
+    <title>Jarvis Attention Feed</title>
+    {% include "hud_style.html" %}
   </head>
   <body>
-    <header>
-      <h1>Atlas Attention Feed</h1>
-      <nav>
-        <a href="/">Home</a>
-      </nav>
-    </header>
+    <div class="hud-shell">
+      <header class="hud-header">
+        <div>
+          <h1 class="hud-title">Attention Feed</h1>
+          <div class="hud-subtitle">Proactive suggestions � no auto actions</div>
+        </div>
+        <nav class="hud-nav">
+          <a href="/">Home</a>
+          <a href="/desk">Desk</a>
+          <a href="/approvals">Approvals</a>
+        </nav>
+      </header>
 
-    {% if decisions %}
-      {% for decision in decisions %}
-        <section class="card">
-          <h2>{{ decision.decision_type | capitalize }} · {{ decision.channel }}</h2>
-          <p>{{ decision.message }}</p>
-          <p class="muted">Reason: {{ decision.reason }} · Urgency: {{ decision.urgency_score }}</p>
-          <p class="muted">Created at: {{ decision.created_at }}</p>
-          {% if decision.requires_ack %}
-          <form method="post" action="/attention/ack">
-            <input type="hidden" name="decision_id" value="{{ decision.id }}" />
-            <button type="submit">Acknowledge</button>
-          </form>
-          {% endif %}
-        </section>
-      {% endfor %}
-    {% else %}
-      <p class="muted">No attention items in the queue.</p>
-    {% endif %}
+      <section class="hud-grid">
+        {% if decisions %}
+          {% for decision in decisions %}
+            <div class="hud-panel scanline">
+              <h3>{{ decision.reason | replace("_", " ") }}</h3>
+              <p>{{ decision.message }}</p>
+              <div class="status-pill {% if decision.urgency_score >= 80 %}error{% elif decision.urgency_score >= 60 %}warn{% else %}ok{% endif %}">
+                urgency {{ decision.urgency_score }}
+              </div>
+              <p class="hud-subtitle">Created: {{ decision.created_at }}</p>
+              <div class="approval-actions">
+                {% if decision.open_url %}
+                  <a class="status-pill" href="{{ decision.open_url }}">Open</a>
+                {% endif %}
+                <form method="post" action="/attention/ack">
+                  <input type="hidden" name="decision_id" value="{{ decision.id }}" />
+                  <button type="submit">Acknowledge</button>
+                </form>
+                <form method="post" action="/attention/snooze">
+                  <input type="hidden" name="decision_id" value="{{ decision.id }}" />
+                  <input type="hidden" name="minutes" value="30" />
+                  <button type="submit">Snooze 30m</button>
+                </form>
+                {% if decision.can_request_approval %}
+                  <form method="post" action="/attention/request-approval">
+                    <input type="hidden" name="decision_id" value="{{ decision.id }}" />
+                    <button type="submit">Request approval</button>
+                  </form>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="hud-panel">No attention items in the queue.</div>
+        {% endif %}
+      </section>
+    </div>
   </body>
 </html>

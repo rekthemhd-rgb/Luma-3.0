@@ -27,7 +27,7 @@ def execute_firetv_command(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Fire TV entity not configured")
 
     if payload.delay_minutes and payload.delay_minutes > 0:
-        if os.getenv("ATLAS_DISABLE_CELERY", "false").lower() == "true":
+        if os.getenv("JARVIS_DISABLE_CELERY", "false").lower() == "true":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Delayed commands require celery",
@@ -104,3 +104,4 @@ def _log_audit(session: Session, user_id: int, action: str, payload: dict, sourc
             method="ACTION",
         )
     )
+

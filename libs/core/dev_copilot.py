@@ -71,7 +71,7 @@ def allowlist() -> Iterable[str]:
 
 def requires_approval(command: str) -> bool:
     normalized = validate_command(command)
-    allow_readonly = os.getenv("ATLAS_DEV_RUN_READONLY_NO_APPROVAL", "false").lower() in {"1", "true", "yes"}
+    allow_readonly = os.getenv("JARVIS_DEV_RUN_READONLY_NO_APPROVAL", "false").lower() in {"1", "true", "yes"}
     if allow_readonly and _is_read_only(normalized):
         return False
     return True
@@ -86,17 +86,17 @@ def _npm_test_available() -> bool:
 
 
 def _docker_build_enabled() -> bool:
-    return os.getenv("ATLAS_DEV_ALLOW_DOCKER_BUILD", "false").lower() in {"1", "true", "yes"}
+    return os.getenv("JARVIS_DEV_ALLOW_DOCKER_BUILD", "false").lower() in {"1", "true", "yes"}
 
 
 def _limit_resources(timeout_seconds: int):
     if resource is None:
         return None
 
-    cpu_limit = int(os.getenv("ATLAS_DEV_RUN_CPU_SECONDS", str(timeout_seconds)))
-    memory_mb = int(os.getenv("ATLAS_DEV_RUN_MEMORY_MB", "512"))
+    cpu_limit = int(os.getenv("JARVIS_DEV_RUN_CPU_SECONDS", str(timeout_seconds)))
+    memory_mb = int(os.getenv("JARVIS_DEV_RUN_MEMORY_MB", "512"))
     memory_bytes = memory_mb * 1024 * 1024
-    process_limit = int(os.getenv("ATLAS_DEV_RUN_PROCESS_LIMIT", "64"))
+    process_limit = int(os.getenv("JARVIS_DEV_RUN_PROCESS_LIMIT", "64"))
 
     def _apply_limits() -> None:
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit))
@@ -105,3 +105,4 @@ def _limit_resources(timeout_seconds: int):
             resource.setrlimit(resource.RLIMIT_NPROC, (process_limit, process_limit))
 
     return _apply_limits
+

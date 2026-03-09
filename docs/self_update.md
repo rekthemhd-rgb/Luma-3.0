@@ -1,6 +1,6 @@
 # Self Update Manager
 
-Atlas ships a Self Update Manager that performs safe deployments with approvals, backups, and rollback handling. The workflow is deliberately strict and executed only after an explicit approval.
+Jarvis ships a Self Update Manager that performs safe deployments with approvals, backups, and rollback handling. The workflow is deliberately strict and executed only after an explicit approval.
 
 ## Workflow
 
@@ -34,3 +34,4 @@ Backup orchestration uses:
 - `GET /self-update/releases` lists releases for the UI panel.
 
 Use the **Self Update** panel in the UI for deploy/rollback requests and release visibility.
+

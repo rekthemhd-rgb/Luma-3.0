@@ -2,9 +2,9 @@ import base64
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_setup.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 os.environ.setdefault("RATE_LIMIT_BACKEND", "memory")
-os.environ.setdefault("ATLAS_MASTER_KEY", base64.b64encode(b"0123456789abcdef0123456789abcdef").decode())
+os.environ.setdefault("JARVIS_MASTER_KEY", base64.b64encode(b"0123456789abcdef0123456789abcdef").decode())
 
 from fastapi.testclient import TestClient
 
@@ -79,3 +79,4 @@ def test_setup_flow() -> None:
     diagnostics = client.post("/setup/run_diagnostics").json()
     assert "results" in diagnostics
     assert set(diagnostics["results"].keys()) == {"db", "redis", "worker"}
+

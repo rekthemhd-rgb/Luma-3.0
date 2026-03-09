@@ -156,6 +156,9 @@ def _determine_routing(policy: models.CallPolicy, caller_number: str, now: datet
         return "blocked"
     if any(_normalize_number(item) == normalized for item in vip):
         return "forward"
+    explicit_unknown_action = str(policy.unknown_action or "").strip().lower()
+    if explicit_unknown_action and explicit_unknown_action != "voicemail":
+        return _normalize_action(explicit_unknown_action, policy)
     if _is_office_hours(policy.office_hours_json, now):
         return "forward"
     return _normalize_action(policy.unknown_action or "voicemail", policy)
@@ -299,7 +302,7 @@ def incoming_call(
     session.add(record)
     session.flush()
 
-    disclosure = "You are speaking with Atlas, a virtual assistant for call handling."
+    disclosure = "You are speaking with Jarvis, a virtual assistant for call handling."
     if routing_action == "forward":
         record.status = _status_for_action(routing_action)
         record.updated_at = datetime.utcnow()
@@ -665,3 +668,4 @@ def get_follow_up(
     )
     result = enforcement.validation
     return CallFollowUpRead(note=enforcement.message, score=result.score, violations=result.violations)
+

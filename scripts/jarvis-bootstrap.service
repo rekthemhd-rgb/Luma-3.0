@@ -1,0 +1,14 @@
+[Unit]
+Description=Jarvis first boot bootstrap
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/jarvis
+ExecStart=/opt/jarvis/scripts/bootstrap.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+
+

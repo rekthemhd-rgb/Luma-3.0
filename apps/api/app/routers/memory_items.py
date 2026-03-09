@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from libs.core import models
+from libs.core import autonomy, models
 from libs.core.schemas import MemoryItemCreate, MemoryItemRead
 
 from ..deps import enforce_kill_switch, get_db, require_roles
@@ -65,11 +65,23 @@ def get_item(item_id: int, session: Session = Depends(get_db)):
 def delete_item(
     item_id: int,
     session: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
+    user: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
     __: None = Depends(enforce_kill_switch),
 ):
     item = session.get(models.MemoryItem, item_id)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Memory item not found")
+    approval = autonomy.ensure_approved_or_request(
+        session,
+        user.id,
+        "delete_data",
+        {"kind": "memory_item", "memory_id": item_id},
+        summary_md=f"Delete memory item {item_id}",
+    )
+    if approval:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"approval_id": approval.id, "message": "Approval required to delete memory"},
+        )
     session.delete(item)
     return None

@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_dev_copilot.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_dev_copilot.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -28,8 +32,8 @@ def test_create_project_and_plan():
             "/dev/projects",
             headers=headers,
             json={
-                "name": "Atlas",
-                "repo_url_or_path": "/workspace/atlas",
+                "name": "Jarvis",
+                "repo_url_or_path": "/workspace/jarvis",
                 "stack": "python",
                 "goals": ["Add dev copilot"],
             },
@@ -51,7 +55,7 @@ def test_create_patch_and_list():
         project = client.post(
             "/dev/projects",
             headers=headers,
-            json={"name": "Atlas", "repo_url_or_path": "/workspace/atlas"},
+            json={"name": "Jarvis", "repo_url_or_path": "/workspace/jarvis"},
         )
         project_id = project.json()["id"]
         patch = client.post(
@@ -75,3 +79,4 @@ def test_run_command_requires_approval_and_allowlist():
         assert blocked.status_code == 400
         allowed = client.post("/dev/run", headers=headers, json={"command": "pytest -q"})
         assert allowed.status_code == 409
+

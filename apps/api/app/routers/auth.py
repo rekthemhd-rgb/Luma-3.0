@@ -4,6 +4,7 @@ import os
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from libs.core import models
@@ -55,3 +56,8 @@ def ensure_default_owner(session: Session) -> None:
         role=models.UserRole.OWNER,
     )
     session.add(user)
+    try:
+        session.flush()
+    except IntegrityError:
+        # Another concurrent startup may have created the same default owner.
+        session.rollback()

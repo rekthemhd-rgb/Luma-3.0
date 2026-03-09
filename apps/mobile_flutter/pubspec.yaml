@@ -1,0 +1,22 @@
+name: jarvis_mobile
+description: Mobile Flutter client for the Jarvis assistant.
+version: 0.1.0+1
+environment:
+  sdk: '>=2.17.0 <3.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^0.13.5
+  uuid: ^3.0.7
+  speech_to_text: ^6.5.1
+  qr_code_scanner: ^1.0.1
+  shared_preferences: ^2.2.2
+  multicast_dns: ^0.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

@@ -3,12 +3,24 @@ from __future__ import annotations
 import hashlib
 import os
 import secrets
+import re
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from libs.core import guardrails, governance, learning, models, second_brain, style, user_model
+from libs.core import (
+    email_triage,
+    google_oauth,
+    guardrails,
+    governance,
+    learning,
+    local_llm,
+    models,
+    second_brain,
+    style,
+    user_model,
+)
 from libs.core.workstyle import get_or_create_work_style
 from ..event_bus import event_bus
 from ..followup_intelligence import (
@@ -18,7 +30,6 @@ from ..followup_intelligence import (
 )
 from .hud import create_hud_card
 from ..contact_intelligence import upsert_contact_from_email
-from libs.core.crypto import decrypt
 from libs.core.email_tools import EmailTool
 from libs.core.gmail_client import GmailClient
 from libs.core.schemas import (
@@ -49,11 +60,14 @@ def get_gmail_client(
     account = (
         session.query(models.OAuthAccount)
         .filter(models.OAuthAccount.user_id == user.id, models.OAuthAccount.provider == "google")
+        .order_by(models.OAuthAccount.created_at.desc(), models.OAuthAccount.id.desc())
         .first()
     )
     if not account:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Google connector not found")
-    access_token = decrypt(account.access_token_enc)
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "")
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    access_token = google_oauth.ensure_google_access_token(session, account, client_id, client_secret)
     return GmailClient(access_token)
 
 
@@ -128,8 +142,10 @@ def _participants_for_messages(messages: list) -> list[str]:
     return sorted(participants)
 
 
-def _project_key(participants: list[str], keywords: list[str]) -> str:
-    return f"{'|'.join(participants)}::{'+'.join(keywords)}"
+def _project_key(participants: list[str], subject: str, keywords: list[str]) -> str:
+    subject_tokens = _extract_keywords(subject, "")
+    topic = subject_tokens[0] if subject_tokens else (keywords[0] if keywords else "general")
+    return f"{'|'.join(participants)}::{topic}"
 
 
 def _project_name(participants: list[str], keywords: list[str], open_questions: list[str]) -> str:
@@ -190,7 +206,7 @@ def _assign_project(
     subject = latest.subject if latest else ""
     snippet = latest.snippet if latest else ""
     keywords = _extract_keywords(subject, snippet)
-    key = _project_key(participants, keywords)
+    key = _project_key(participants, subject, keywords)
     cutoff = datetime.utcnow() - timedelta(days=21)
     project = (
         session.query(models.ProjectContext)
@@ -202,7 +218,7 @@ def _assign_project(
         .order_by(models.ProjectContext.updated_at.desc())
         .first()
     )
-    summary = _build_context_capsule([message.__dict__ for message in messages])
+    summary = _build_context_capsule([_message_to_dict(message) for message in messages])
     commitments = [msg.snippet for msg in messages if "will" in msg.snippet.lower()]
     next_actions = [question for question in open_questions] or ["Reply with next steps."]
     now = datetime.utcnow()
@@ -292,23 +308,47 @@ def _extract_email(address: str) -> str:
     return address.strip()
 
 
+def _message_to_dict(message) -> dict:
+    return {
+        "id": getattr(message, "id", None),
+        "thread_id": getattr(message, "thread_id", None),
+        "subject": getattr(message, "subject", None),
+        "snippet": getattr(message, "snippet", None),
+        "from_email": getattr(message, "from_email", None),
+        "to": getattr(message, "to", None),
+        "received_at": getattr(message, "received_at", None),
+        "label_ids": getattr(message, "label_ids", None),
+        "headers": getattr(message, "headers", None),
+    }
+
+
 @router.get("/search", response_model=EmailSearchResult)
 def search_emails(q: str, tool: EmailTool = Depends(get_gmail_client)):
     messages = tool.search(q)
-    return EmailSearchResult(messages=[message.__dict__ for message in messages])
+    return EmailSearchResult(messages=[_message_to_dict(message) for message in messages])
 
 
 @router.get("/inbox", response_model=list[EmailInboxItem])
 def inbox(
+    mailbox_query: str = Query("in:inbox", alias="q"),
     session: Session = Depends(get_db),
     user: models.User = Depends(get_current_user),
     tool: EmailTool = Depends(get_gmail_client),
 ):
-    messages = tool.search("in:inbox")
+    messages = tool.search(mailbox_query)
     items: list[EmailInboxItem] = []
-    for message in messages:
+    triaged = email_triage.triage_inbox(session, user, messages, user.email)
+    for message, decision in triaged:
         contact = _get_or_create_contact(session, user, message.from_email)
-        suggested = _suggest_action(message.snippet)
+        suggested = decision.action
+        if decision.should_reply and decision.action == "keep":
+            suggested = "reply"
+        if decision.action == "delete" and decision.confidence >= 0.85 and decision.category in {"spam", "newsletter"}:
+            tool.trash_message(message.id)
+            suggested = "deleted"
+        elif decision.action == "archive" and decision.category in {"low", "medium"}:
+            tool.archive_message(message.id)
+            suggested = "archived"
         item = EmailInboxItem(
             thread_id=message.thread_id,
             subject=message.subject,
@@ -316,25 +356,42 @@ def inbox(
             snippet=message.snippet,
             received_at=message.received_at,
             suggested_action=suggested,
-            summary=message.snippet,
+            summary=decision.summary or "",
+            importance=decision.importance,
+            triage_category=decision.category,
+            should_reply=decision.should_reply,
+            triage_reasons=decision.reasons,
         )
         items.append(item)
-        create_hud_card(
-            session,
-            user.id,
-            "incoming_email_triage",
-            {
-                "thread_id": message.thread_id,
-                "subject": message.subject,
-                "from": message.from_email,
-                "suggested_action": suggested,
-            },
-            priority=80,
-        )
-        event_bus.publish(
-            "incoming_email_triage",
-            {"thread_id": message.thread_id, "subject": message.subject, "from": message.from_email},
-        )
+
+        if decision.category == "important":
+            if not _recent_auto_draft(session, user.id, message.thread_id):
+                thread_messages = tool.thread(message.thread_id)
+                options = _auto_draft_reply(session, user, message.thread_id, thread_messages, contact, tool)
+                create_hud_card(
+                    session,
+                    user.id,
+                    "important_email",
+                    {
+                        "thread_id": message.thread_id,
+                        "subject": message.subject,
+                        "from": message.from_email,
+                        "summary": decision.summary,
+                        "options": [
+                            {key: option[key] for key in ("draft_id", "subject", "tone")} for option in options
+                        ],
+                    },
+                    priority=90,
+                )
+                session.add(
+                    models.AuditLog(
+                        actor_id=user.id,
+                        action=f"auto_draft:{message.thread_id}",
+                        path="/email/inbox",
+                        method="AUTO",
+                        created_at=datetime.utcnow(),
+                    )
+                )
         _maybe_create_follow_up(session, user, contact, message)
     return items
 
@@ -373,6 +430,22 @@ def _maybe_create_follow_up(
         )
 
 
+
+def _recent_auto_draft(session: Session, user_id: int, thread_id: str, window_minutes: int = 180) -> bool:
+    since = datetime.utcnow() - timedelta(minutes=window_minutes)
+    action = f"auto_draft:{thread_id}"
+    existing = (
+        session.query(models.AuditLog)
+        .filter(
+            models.AuditLog.actor_id == user_id,
+            models.AuditLog.action == action,
+            models.AuditLog.created_at >= since,
+        )
+        .order_by(models.AuditLog.created_at.desc())
+        .first()
+    )
+    return existing is not None
+
 def _parse_message_time(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -381,6 +454,96 @@ def _parse_message_time(value: str | None) -> datetime | None:
     except ValueError:
         return None
 
+
+
+def _parse_json(text: str) -> dict | None:
+    try:
+        import json
+        return json.loads(text)
+    except Exception:
+        pass
+    match = re.search(r"\{[\s\S]*\}", text)
+    if not match:
+        return None
+    try:
+        import json
+        return json.loads(match.group(0))
+    except Exception:
+        return None
+
+
+def _auto_draft_reply(
+    session: Session,
+    user: models.User,
+    thread_id: str,
+    messages: list,
+    contact: models.Contact,
+    tool: EmailTool,
+) -> list[dict]:
+    latest = messages[-1] if messages else None
+    if not latest:
+        return []
+    sender = latest.from_email or "there"
+    sender_email = _extract_email(sender)
+    subject = latest.subject or "Re:"
+    thread_text = "\n".join([msg.snippet for msg in messages if msg.snippet])
+    prompt = (
+        "Read this email thread and suggest how to reply. Return JSON only. "
+        "Fields: stance (short intent), key_points (list), questions (list), language (de/en). "
+        "Be specific and avoid generic filler.\n"
+        f"From: {sender}\n"
+        f"Subject: {subject}\n"
+        f"Thread snippets: {thread_text}\n"
+    )
+    raw = local_llm.generate_response(prompt, language_code="de")
+    data = _parse_json(raw or "") or {}
+    stance = str(data.get("stance") or "Thanks for the update. I will follow up soon.").strip()
+    key_points = [str(item) for item in (data.get("key_points") or []) if str(item).strip()]
+    questions = [str(item) for item in (data.get("questions") or []) if str(item).strip()]
+
+    constraints_parts = []
+    if key_points:
+        constraints_parts.append("Key points: " + "; ".join(key_points[:3]))
+    if questions:
+        constraints_parts.append("Questions: " + "; ".join(questions[:2]))
+    constraints = " ".join(constraints_parts) if constraints_parts else None
+
+    tone = style.ensure_default_tone_profile(session, user.id)
+    if contact.tone_profile_id:
+        tone = session.get(models.ToneProfile, contact.tone_profile_id) or tone
+    work_style = get_or_create_work_style(session, user.id)
+    behavior = learning.ensure_behavior_model(session, user.id)
+    lang_input = " ".join(filter(None, [stance, constraints, subject]))
+    context = style.ToneContext(
+        situation=style.infer_situation(lang_input, contact.relationship_type),
+        counterpart_relationship=contact.relationship_type,
+    )
+
+    options = []
+    for label, variant in [("Option A", "safe"), ("Option B", "direct")]:
+        enforcement = style.enforce_response_style(
+            tone_profile=tone,
+            recipient_name=sender,
+            stance=stance,
+            constraints=constraints,
+            input_text=lang_input,
+            context=context,
+            work_style=work_style,
+            behavior=behavior,
+            explicit_variant=variant,
+        )
+        body = enforcement.message
+        draft = tool.create_draft([sender_email], subject, body) if sender_email else None
+        options.append(
+            {
+                "draft_id": draft.id if draft else "",
+                "subject": subject,
+                "body": body,
+                "tone": label,
+            }
+        )
+
+    return options
 
 def _build_draft_constraints(
     thread_capsule: str | None,
@@ -402,6 +565,83 @@ def _build_draft_constraints(
     if constraints:
         parts.append(f"User constraints: {constraints}")
     return " ".join(parts)
+
+
+@router.get("/thread/{thread_id}/view")
+def thread_view(
+    thread_id: str,
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    rows = (
+        session.query(models.EmailHistory)
+        .filter(models.EmailHistory.user_id == user.id, models.EmailHistory.thread_id == thread_id)
+        .order_by(models.EmailHistory.created_at.asc())
+        .limit(30)
+        .all()
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    participants: set[str] = set()
+    messages: list[dict] = []
+    for row in rows:
+        participants.add(row.from_email)
+        for addr in row.to_json or []:
+            participants.add(addr)
+        messages.append(
+            {
+                "message_id": row.message_id,
+                "subject": row.subject,
+                "from": row.from_email,
+                "to": row.to_json or [],
+                "received_at": row.received_at,
+                "snippet": row.snippet,
+            }
+        )
+    return {
+        "thread_id": thread_id,
+        "participants": sorted(participants),
+        "message_count": len(messages),
+        "messages": messages,
+    }
+
+
+@router.get("/drafts/{draft_id}/view")
+def draft_view(
+    draft_id: int,
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    draft = session.get(models.EmailDraft, draft_id)
+    if not draft or draft.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    artifact = (
+        session.query(models.TaskArtifact)
+        .filter(models.TaskArtifact.task_id == draft.task_id, models.TaskArtifact.kind == "email_body")
+        .order_by(models.TaskArtifact.created_at.desc())
+        .first()
+    )
+    diff = (
+        session.query(models.DraftDiff)
+        .filter(models.DraftDiff.user_id == user.id, models.DraftDiff.draft_id == draft.id)
+        .order_by(models.DraftDiff.created_at.desc())
+        .first()
+    )
+    return {
+        "draft_id": draft.id,
+        "external_id": draft.external_id,
+        "subject": draft.subject,
+        "to": draft.to,
+        "status": draft.status,
+        "body": artifact.content if artifact else None,
+        "diff": {
+            "before_text": diff.before_text,
+            "after_text": diff.after_text,
+            "change_tags": diff.change_tags_json or [],
+        }
+        if diff
+        else None,
+    }
 
 
 @router.get("/projects", response_model=list[ProjectContextRead])
@@ -474,10 +714,25 @@ def get_project(
     )
 
 
+
+@router.get("/triage/summary/{thread_id}")
+def triage_summary(
+    thread_id: str,
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+    tool: EmailTool = Depends(get_gmail_client),
+):
+    messages = tool.thread(thread_id)
+    if not messages:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
+    latest = messages[-1]
+    summary = email_triage.triage_message(session, user, latest, user.email).summary
+    return {"thread_id": thread_id, "summary": summary or latest.snippet}
+
 @router.get("/messages/{message_id}")
 def read_email(message_id: str, tool: EmailTool = Depends(get_gmail_client)):
     message = tool.read(message_id)
-    return message.__dict__
+    return _message_to_dict(message)
 
 
 @router.get("/thread/{thread_id}", response_model=EmailThreadResponse)
@@ -488,7 +743,7 @@ def get_thread(
     tool: EmailTool = Depends(get_gmail_client),
 ):
     messages = tool.thread(thread_id)
-    message_dicts = [message.__dict__ for message in messages]
+    message_dicts = [_message_to_dict(message) for message in messages]
     facts: list[str] = []
     questions: list[str] = []
     for message in messages:
@@ -608,7 +863,7 @@ def draft_reply(
             session,
             user.id,
             payload.thread_id,
-            _build_context_capsule([message.__dict__ for message in messages]),
+            _build_context_capsule([_message_to_dict(message) for message in messages]),
         )
     project_link = (
         session.query(models.ProjectThreadLink)
@@ -810,6 +1065,14 @@ def create_draft(
     )
     session.add(email_draft)
     session.flush()
+    send_intent = governance.create_action_intent(
+        session,
+        user.id,
+        "send_email",
+        {"draft_id": email_draft.external_id, "provider": email_draft.provider},
+    )
+    send_intent.status = models.ActionIntentStatus.APPROVED
+    session.add(send_intent)
 
     guardrail = guardrails.analyze_message(body)
     if guardrail.reasons:
@@ -861,7 +1124,6 @@ def send_draft(
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     if token_hash != draft.confirmation_hash:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid confirmation token")
-
     try:
         governance.require_approved_action_intent(
             session,

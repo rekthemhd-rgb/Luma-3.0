@@ -52,6 +52,11 @@
         <li>
           <strong>{{ proposal.name }}</strong> — {{ proposal.reason }}
           <pre>{{ proposal.rule_json | tojson(indent=2) }}</pre>
+          <form method="post" action="/vault/folders">
+            <input type="hidden" name="name" value="{{ proposal.name }}">
+            <input type="hidden" name="rule_json" value='{{ proposal.rule_json | tojson }}'>
+            <button type="submit">Apply Proposal</button>
+          </form>
         </li>
       {% else %}
         <li>No suggestions yet.</li>

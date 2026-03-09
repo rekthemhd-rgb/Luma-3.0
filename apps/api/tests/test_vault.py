@@ -5,8 +5,12 @@ import shutil
 import subprocess
 import tempfile
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_vault.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_vault.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 import pytest
 from fastapi.testclient import TestClient
@@ -35,7 +39,7 @@ def test_vault_ingest_and_export_flow():
         inbox = Path(tempdir) / "inbox"
         inbox.mkdir(parents=True, exist_ok=True)
         sample = inbox / "sample.txt"
-        sample.write_text("Atlas Knowledge Vault sample.")
+        sample.write_text("Jarvis Knowledge Vault sample.")
 
         with TestClient(app) as client:
             headers = _auth_headers(client, "vault@example.com")
@@ -73,7 +77,7 @@ def test_vault_search_and_preview_text():
         inbox = Path(tempdir) / "inbox"
         inbox.mkdir(parents=True, exist_ok=True)
         sample = inbox / "search.txt"
-        sample.write_text("Atlas vault search content.")
+        sample.write_text("Jarvis vault search content.")
 
         with TestClient(app) as client:
             headers = _auth_headers(client, "vault-search@example.com")
@@ -85,7 +89,7 @@ def test_vault_search_and_preview_text():
 
             preview = client.get(f"/vault/assets/{asset_id}/preview", headers=headers)
             assert preview.status_code == 200
-            assert "Atlas vault search content" in preview.json()["preview_text"]
+            assert "Jarvis vault search content" in preview.json()["preview_text"]
 
             search = client.get("/vault/search?q=vault", headers=headers)
             assert search.status_code == 200
@@ -103,7 +107,7 @@ def test_vault_docx_extraction():
         inbox.mkdir(parents=True, exist_ok=True)
         sample = inbox / "sample.docx"
         document = docx.Document()
-        document.add_paragraph("Atlas DOCX content.")
+        document.add_paragraph("Jarvis DOCX content.")
         document.save(sample)
 
         with TestClient(app) as client:
@@ -116,7 +120,7 @@ def test_vault_docx_extraction():
 
             preview = client.get(f"/vault/assets/{asset_id}/preview", headers=headers)
             assert preview.status_code == 200
-            assert "Atlas DOCX content" in preview.json()["preview_text"]
+            assert "Jarvis DOCX content" in preview.json()["preview_text"]
 
 
 def test_vault_pdf_extraction():
@@ -130,7 +134,7 @@ def test_vault_pdf_extraction():
         sample = inbox / "sample.pdf"
         doc = fitz.open()
         page = doc.new_page()
-        page.insert_text((72, 72), "Atlas PDF content.")
+        page.insert_text((72, 72), "Jarvis PDF content.")
         doc.save(sample)
         doc.close()
 
@@ -144,7 +148,7 @@ def test_vault_pdf_extraction():
 
             preview = client.get(f"/vault/assets/{asset_id}/preview", headers=headers)
             assert preview.status_code == 200
-            assert "Atlas PDF content" in preview.json()["preview_text"]
+            assert "Jarvis PDF content" in preview.json()["preview_text"]
 
 
 def test_vault_scan_ocr_extraction():
@@ -163,7 +167,7 @@ def test_vault_scan_ocr_extraction():
         sample = inbox / "scan.png"
         image = pil_image.new("RGB", (300, 100), color="white")
         drawer = pil_draw.Draw(image)
-        drawer.text((10, 40), "Atlas OCR", fill="black")
+        drawer.text((10, 40), "Jarvis OCR", fill="black")
         image.save(sample)
 
         with TestClient(app) as client:
@@ -176,7 +180,7 @@ def test_vault_scan_ocr_extraction():
 
             preview = client.get(f"/vault/assets/{asset_id}/preview", headers=headers)
             assert preview.status_code == 200
-            assert "Atlas" in preview.json()["preview_text"]
+            assert "Jarvis" in preview.json()["preview_text"]
         os.environ.pop("VAULT_ENABLE_OCR", None)
 
 
@@ -291,3 +295,4 @@ def test_vault_video_indexing_and_search():
                 json={"t_start": 0.0, "t_end": 1.0, "target_path": str(export_path)},
             )
             assert export.status_code == 200
+

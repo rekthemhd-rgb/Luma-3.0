@@ -1,7 +1,11 @@
 import os
 from datetime import datetime, timedelta
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
+TEST_DB_PATH = os.path.abspath("./test_smalltalk.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_smalltalk.db")
 
 from libs.core.smalltalk import build_context, evaluate_social_context
 

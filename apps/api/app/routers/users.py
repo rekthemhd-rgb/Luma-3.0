@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from libs.core import models
+from libs.core import autonomy, models
 from libs.core.schemas import UserCreate, UserRead
 from libs.core.security import hash_password
 
@@ -48,11 +48,23 @@ def create_user(
 def delete_user(
     user_id: int,
     session: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.OWNER)),
+    owner: models.User = Depends(require_roles(models.UserRole.OWNER)),
     __: None = Depends(enforce_kill_switch),
 ):
     user = session.get(models.User, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    approval = autonomy.ensure_approved_or_request(
+        session,
+        owner.id,
+        "delete_data",
+        {"kind": "user", "user_id": user_id},
+        summary_md=f"Delete user {user_id}",
+    )
+    if approval:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"approval_id": approval.id, "message": "Approval required to delete user"},
+        )
     session.delete(user)
     return None

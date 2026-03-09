@@ -14,11 +14,11 @@ else
   TEST_SELECTOR_JSON="null"
 fi
 
-API_URL="${ATLAS_API_URL:-http://localhost:8000}"
-TOKEN="${ATLAS_TOKEN:-}"
+API_URL="${JARVIS_API_URL:-http://localhost:8000}"
+TOKEN="${JARVIS_TOKEN:-}"
 
 if [[ -z "$TOKEN" ]]; then
-  echo "ATLAS_TOKEN is required"
+  echo "JARVIS_TOKEN is required"
   exit 1
 fi
 
@@ -38,3 +38,4 @@ curl -sS \
   -X POST "${API_URL}/devops/apply_patch_safe" \
   -d "${payload}"
 echo
+

@@ -1,11 +1,11 @@
-# Atlas Desk (Desktop)
+# Jarvis Desk (Desktop)
 
-Atlas Desk is a lightweight desktop companion for Atlas with push-to-talk, device token pairing, and a small always-on-top panel for approvals and HUD events.
+Jarvis Desk is a lightweight desktop companion for Jarvis with push-to-talk, device token pairing, and a small always-on-top panel for approvals and HUD events.
 
 ## Features
 
 - Hotkey push-to-talk: **CTRL+SPACE**
-- Optional wakeword fallback: sends "Atlas" wakeword before transcripts
+- Optional wakeword fallback: sends "Jarvis" wakeword before transcripts
 - Streams text transcripts to the Voice Gateway (`/ws/voice`)
 - Displays latest HUD/event cards from `/events`
 - Approvals view (owner JWT optional)
@@ -42,3 +42,28 @@ python main.py --api-url http://localhost:8000 --voice-url ws://localhost:7000/w
 - The voice gateway expects transcript events; the desktop client performs local speech-to-text using the system microphone.
 - For mini-PC setups on the same LAN, set `--api-url` and `--voice-url` to the mini-PC host to act as a remote microphone node.
 - If local speech recognition fails, you can enter text directly and press **Send**.
+
+## Local PC Control Agent (v1)
+
+This agent lets Jarvis execute approved local desktop actions (`move`, `click`, `type`, `hotkey`, `open_url`, `wait`, `launch_app`, `terminate_process`) on your PC.
+
+Run:
+
+```bash
+set PC_AGENT_TOKEN=change-me-now
+python pc_agent.py --host 127.0.0.1 --port 8765
+```
+
+Optional env:
+- `PC_AGENT_ALLOWED_ACTIONS` (default: `move,click,type,hotkey,open_url,wait,launch_app,terminate_process`)
+- `PC_AGENT_HOST` (default: `127.0.0.1`)
+- `PC_AGENT_PORT` (default: `8765`)
+
+Agent endpoints:
+- `POST /execute` with `X-Agent-Token`
+- `GET /state` with `X-Agent-Token` (pointer/screen/foreground window + foreground process feedback)
+
+API side must be configured with:
+- `PC_CONTROL_AGENT_URL` (example: `http://host.docker.internal:8765`)
+- `PC_CONTROL_AGENT_TOKEN` (must match `PC_AGENT_TOKEN`)
+

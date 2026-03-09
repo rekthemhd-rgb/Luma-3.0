@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Connectors</title>
+    <style>
+      body { font-family: sans-serif; margin: 2rem; }
+      header { display: flex; justify-content: space-between; align-items: center; }
+      .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      .row { display: flex; justify-content: space-between; align-items: center; margin: 0.5rem 0; }
+      .status-ok { color: #1a7f37; }
+      .status-bad { color: #b42318; }
+      nav a { margin-right: 0.75rem; }
+      button { padding: 0.4rem 0.75rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Connectors</h1>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/diagnostics">Diagnostics</a>
+      </nav>
+    </header>
+
+    {% if error %}
+    <section class="card">
+      <strong class="status-bad">Error:</strong> {{ error }}
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>Available</h2>
+      <div class="row">
+        <span>Google (Calendar + Gmail)</span>
+        <form method="post" action="/connectors/google/start">
+          <button type="submit">Connect</button>
+        </form>
+      </div>
+      <div class="row">
+        <span>Microsoft (Calendar + Mail)</span>
+        <form method="post" action="/connectors/microsoft/start">
+          <button type="submit">Connect</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Connected</h2>
+      {% if connectors and connectors|length > 0 %}
+        {% for item in connectors %}
+          <div class="row">
+            <span>{{ item.provider }}</span>
+            <span class="status-ok">connected</span>
+          </div>
+        {% endfor %}
+      {% else %}
+        <p class="status-bad">No connectors configured.</p>
+      {% endif %}
+    </section>
+  </body>
+</html>

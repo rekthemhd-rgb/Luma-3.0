@@ -22,6 +22,9 @@ def create_follow_up(
     contact: models.Contact | None = None,
     priority: int | None = None,
 ) -> models.FollowUp:
+    resolved_priority = priority if priority is not None else _priority_from_suggested_action(suggested_action)
+    if resolved_priority is None:
+        resolved_priority = _priority_from_due(due_at)
     follow_up = models.FollowUp(
         user_id=user.id,
         contact_id=contact.id if contact else None,
@@ -29,7 +32,7 @@ def create_follow_up(
         due_at=due_at,
         suggested_action=suggested_action,
         status=models.FollowUpStatus.OPEN,
-        priority=priority or _priority_from_due(due_at),
+        priority=resolved_priority,
         created_at=datetime.utcnow(),
         updated_at=datetime.utcnow(),
     )
@@ -118,3 +121,14 @@ def _priority_from_due(due_at: datetime) -> int:
     if days <= 7:
         return 60
     return 50
+
+
+def _priority_from_suggested_action(text: str | None) -> int | None:
+    normalized = str(text or "").lower()
+    high_markers = ("dringend", "urgent", "zuerst", "als erstes", "high priority", "first")
+    medium_markers = ("diese woche", "this week", "bald", "soon")
+    if any(marker in normalized for marker in high_markers):
+        return 85
+    if any(marker in normalized for marker in medium_markers):
+        return 70
+    return None

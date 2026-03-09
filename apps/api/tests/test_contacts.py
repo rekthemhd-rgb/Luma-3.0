@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_contacts.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_contacts.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -60,13 +64,14 @@ def test_contacts_endpoints():
         update = client.patch(
             f"/contacts/{contact_id}",
             headers=headers,
-            json={"company": "Atlas GmbH", "relationship_type": "client"},
+            json={"company": "Jarvis GmbH", "relationship_type": "client"},
         )
         assert update.status_code == 200
         body = update.json()
-        assert body["company"] == "Atlas GmbH"
+        assert body["company"] == "Jarvis GmbH"
         assert body["relationship_type"] == "client"
 
         relationships = client.get(f"/relationships/{contact_id}", headers=headers)
         assert relationships.status_code == 200
         assert relationships.json()[0]["notes"] == "Onboarding"
+

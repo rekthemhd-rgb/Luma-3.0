@@ -6,7 +6,7 @@ from typing import Iterable
 from . import models
 
 BREVITY_THRESHOLD = 0.85
-FORMAL_WORDS = ("sehr geehrte", "mit freundlichen", "freundliche grüße", "sincerely")
+FORMAL_WORDS = ("sehr geehrte", "mit freundlichen", "freundliche grüße", "sincerely", "best regards", "following up")
 CASUAL_WORDS = ("hi", "hallo", "hey", "cheers")
 
 
@@ -110,10 +110,11 @@ def record_draft_diff(
 def record_approval_feedback(session, user_id: int, action_type: str, outcome: str) -> None:
     model = ensure_behavior_model(session, user_id)
     response_norms = model.response_time_norms_json or {}
-    bucket = response_norms.get(action_type, {"approved": 0, "rejected": 0})
+    bucket = response_norms.get(action_type, {"approved": 0, "rejected": 0, "last_feedback_at": None})
     if outcome not in {"approved", "rejected"}:
         outcome = "approved"
     bucket[outcome] = int(bucket.get(outcome, 0)) + 1
+    bucket["last_feedback_at"] = datetime.utcnow().isoformat() + "Z"
     response_norms[action_type] = bucket
     model.response_time_norms_json = response_norms
     model.updated_at = datetime.utcnow()
@@ -235,3 +236,4 @@ def _has_greeting(text: str) -> bool:
 def _has_closing(text: str) -> bool:
     lowered = text.lower()
     return any(phrase in lowered for phrase in ("best regards", "kind regards", "viele grüße", "mit freundlichen"))
+

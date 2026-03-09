@@ -1,8 +1,12 @@
 import os
 from datetime import datetime, timedelta
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_truth_gate.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_truth_gate.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -113,3 +117,4 @@ def test_truth_gate_updates_preference_on_importance():
                 .first()
             )
             assert preference.mode == models.TruthConsentMode.ASK_IF_SEVERE
+

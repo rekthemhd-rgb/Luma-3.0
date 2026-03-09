@@ -58,7 +58,8 @@ whether a restore was attempted.
 Run the safe apply pipeline from the CLI:
 
 ```bash
-export ATLAS_API_URL="http://localhost:8000"
-export ATLAS_TOKEN="<owner token>"
+export JARVIS_API_URL="http://localhost:8000"
+export JARVIS_TOKEN="<owner token>"
 scripts/safe_apply.sh 123 apps/api/tests/test_safe_apply.py
 ```
+

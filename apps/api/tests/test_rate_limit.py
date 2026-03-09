@@ -1,7 +1,7 @@
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_rate_limit.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 os.environ.setdefault("RATE_LIMIT_BACKEND", "memory")
 
 from fastapi.testclient import TestClient
@@ -78,7 +78,7 @@ def test_rate_limit_assistant_command() -> None:
             json={"text": "hello", "push_to_talk": True},
             headers={"X-Device-Token": raw_token},
         )
-        assert response.status_code != 429
+        assert response.status_code == 200
 
     response = client.post(
         "/assistant/command",
@@ -149,3 +149,4 @@ def test_rate_limit_redis_error_allows_non_critical_routes(monkeypatch) -> None:
     client = TestClient(app)
     with client.stream("GET", "/events", headers={"X-Device-Token": raw_token}) as response:
         assert response.status_code == 200
+

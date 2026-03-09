@@ -3,10 +3,10 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from libs.core import models
-from libs.core.schemas import SettingCreate, SettingRead
+from libs.core import autonomy_policy, models
+from libs.core.schemas import AutonomyPolicyRead, AutonomyPolicyUpdate, SettingCreate, SettingRead
 
-from ..deps import get_db, require_roles
+from ..deps import get_db, get_device_token, require_roles
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -48,3 +48,25 @@ def update_setting(
     setting.value = payload.value
     session.add(setting)
     return setting
+
+
+@router.get("/autonomy", response_model=AutonomyPolicyRead)
+def get_autonomy_policy(
+    session: Session = Depends(get_db),
+    device_token: models.DeviceToken = Depends(get_device_token),
+):
+    policy = autonomy_policy.load_policy(session, device_token.device_id)
+    return AutonomyPolicyRead(**policy)
+
+
+@router.patch("/autonomy", response_model=AutonomyPolicyRead)
+def update_autonomy_policy(
+    payload: AutonomyPolicyUpdate,
+    session: Session = Depends(get_db),
+    device_token: models.DeviceToken = Depends(get_device_token),
+):
+    policy = autonomy_policy.load_policy(session, device_token.device_id)
+    updates = payload.model_dump(exclude_unset=True)
+    updated = autonomy_policy.apply_updates(policy, updates)
+    autonomy_policy.save_policy(session, device_token.device_id, updated)
+    return AutonomyPolicyRead(**updated)

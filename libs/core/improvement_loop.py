@@ -9,7 +9,7 @@ def build_acceptance_criteria(text: str) -> str:
     cleaned = text.strip().rstrip(".")
     return (
         "# Acceptance Criteria\n"
-        f"- Atlas captures the request: \"{cleaned}.\"\n"
+        f"- Jarvis captures the request: \"{cleaned}.\"\n"
         "- The improvement request is clarified into actionable requirements.\n"
         "- Dev tickets include clear scope, non-goals, and measurable outcomes.\n"
         "- Patch plan outlines the files/components to change.\n"
@@ -64,4 +64,5 @@ def seed_ticket_from_request(
 
 def _default_title(text: str) -> str:
     cleaned = text.strip().splitlines()[0].strip()
-    return cleaned[:120] if cleaned else "Atlas improvement request"
+    return cleaned[:120] if cleaned else "Jarvis improvement request"
+

@@ -32,7 +32,7 @@ class GoalType(str, Enum):
     SCHEDULE_MEETING = "schedule_meeting"
     RESCHEDULE_MEETING = "reschedule_meeting"
     PROPOSE_TIMES = "propose_times"
-    IMPROVE_ATLAS = "improve_atlas"
+    IMPROVE_ATLAS = "improve_jarvis"
 
 
 class RelationshipType(str, Enum):
@@ -102,6 +102,7 @@ class DeviceRead(DeviceCreate):
 class DeviceRegisterRequest(BaseModel):
     device_type: str
     name: str
+    pairing_code: Optional[str] = None
 
 
 class DeviceRegisterResponse(BaseModel):
@@ -119,6 +120,15 @@ class DevicePairingStartResponse(BaseModel):
     short_code: str
     qr_payload: str
     expires_at: datetime
+
+class PairingStartResponse(BaseModel):
+    pairing_code: str
+    expires_at: datetime
+
+
+class PairingDisableResponse(BaseModel):
+    disabled: bool
+
 
 
 class DevicePairingCompleteRequest(BaseModel):
@@ -332,6 +342,73 @@ class SettingRead(SettingCreate):
         from_attributes = True
 
 
+class AutonomySettingsRead(BaseModel):
+    autonomy_level: str
+    allowed_low_risk_actions: list[str]
+    quiet_hours: dict
+    action_policies: dict[str, str]
+    confidence_thresholds: dict[str, float]
+
+
+class AutonomySettingsUpdate(BaseModel):
+    autonomy_level: Optional[str] = None
+    allowed_low_risk_actions: Optional[list[str]] = None
+    quiet_hours: Optional[dict] = None
+    action_policies: Optional[dict[str, str]] = None
+    confidence_thresholds: Optional[dict[str, float]] = None
+
+
+
+
+class AutonomyPolicyRead(BaseModel):
+    enabled: bool
+    max_level: int
+    overrides: dict[str, int]
+
+
+class AutonomyPolicyUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    max_level: Optional[int] = None
+    overrides: Optional[dict[str, int]] = None
+
+class UndoActionResponse(BaseModel):
+    status: str
+    action_type: Optional[str] = None
+    undo_id: Optional[int] = None
+
+
+class AutonomyDecisionEvaluateRequest(BaseModel):
+    action_type: str
+    payload: dict = Field(default_factory=dict)
+    confidence: Optional[float] = None
+    requires_confirmation: bool = False
+
+
+class AutonomyDecisionRead(BaseModel):
+    allowed: bool
+    requires_approval: bool
+    risk: str
+    reason: Optional[str] = None
+    needs_clarification: bool = False
+    clarification_question: Optional[str] = None
+    confidence_input: Optional[float] = None
+    confidence_effective: Optional[float] = None
+    confidence_bias: float = 0.0
+    preference_bias: float = 0.0
+    bias_breakdown: dict[str, float] = Field(default_factory=dict)
+
+
+class AutonomyFeedbackRequest(BaseModel):
+    action_type: str
+    outcome: str
+
+
+class AutonomyFeedbackResponse(BaseModel):
+    status: str
+    action_type: str
+    outcome: str
+
+
 class SetupStateRead(BaseModel):
     step: str
     completed_at: Optional[datetime] = None
@@ -481,6 +558,18 @@ class FileAssetRead(BaseModel):
         from_attributes = True
 
 
+
+class AssetSummaryRead(BaseModel):
+    id: int
+    summary: str
+    language: Optional[str] = None
+    source: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
 class AssetTagRead(BaseModel):
     id: int
     tag: str
@@ -493,6 +582,7 @@ class AssetTagRead(BaseModel):
 
 class FileAssetDetail(FileAssetRead):
     tags: list[AssetTagRead] = []
+    summary: AssetSummaryRead | None = None
 
 
 class AssetFolderCreate(BaseModel):
@@ -729,6 +819,7 @@ class VaultSearchResult(BaseModel):
     asset_id: int
     snippet: str
     score: Optional[float] = None
+    metadata: Optional[dict] = None
 
 
 class VaultSearchResponse(BaseModel):
@@ -861,6 +952,7 @@ class OAuthAccountRead(BaseModel):
     id: int
     provider: str
     user_id: int
+    account_email: Optional[str] = None
     scopes: list[str]
     expires_at: Optional[datetime]
     created_at: datetime
@@ -1164,6 +1256,8 @@ class AssistantCommandRequest(BaseModel):
     channel: str = "voice"
     push_to_talk: bool = False
     device_id: Optional[int] = None
+    language: Optional[str] = None
+    response_language: Optional[str] = None
 
 
 class WakewordEventRequest(BaseModel):
@@ -1241,6 +1335,42 @@ class HomeAssistantConfigRead(BaseModel):
         from_attributes = True
 
 
+class HueBridge(BaseModel):
+    id: str | None = None
+    ip: str
+
+
+class HueConfigUpdate(BaseModel):
+    bridge_ip: str
+    username: str
+
+
+class HueConfigRead(BaseModel):
+    bridge_ip: str
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class HueLight(BaseModel):
+    id: str
+    name: str
+    is_on: bool
+    brightness: int | None = None
+
+
+class HueScene(BaseModel):
+    id: str
+    name: str
+
+
+class HueActionRequest(BaseModel):
+    light_id: str | None = None
+    scene_id: str | None = None
+    on: bool | None = None
+
+
 class SmartHomeActionRequest(BaseModel):
     entity_id: str
     domain: str
@@ -1273,6 +1403,7 @@ class StrategyProfileCreate(BaseModel):
     rules_json: dict
     watchlist: Optional[list[str]] = None
     time_horizon: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class StrategyProfileUpdate(BaseModel):
@@ -1280,6 +1411,7 @@ class StrategyProfileUpdate(BaseModel):
     rules_json: Optional[dict] = None
     watchlist: Optional[list[str]] = None
     time_horizon: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class StrategyProfileRead(BaseModel):
@@ -1288,6 +1420,7 @@ class StrategyProfileRead(BaseModel):
     rules_json: dict
     watchlist: Optional[list[str]] = None
     time_horizon: Optional[str] = None
+    notes: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -1301,6 +1434,8 @@ class TradeConfigUpdate(BaseModel):
     max_trades_per_day: Optional[int] = None
     instrument_whitelist: Optional[list[str]] = None
     paper_trading_enabled: Optional[bool] = None
+    trading_mode: Optional[str] = None
+    live_toggle: Optional[bool] = None
 
 
 class TradeConfigRead(BaseModel):
@@ -1309,11 +1444,46 @@ class TradeConfigRead(BaseModel):
     max_trades_per_day: int
     instrument_whitelist: Optional[list[str]] = None
     paper_trading_enabled: bool
+    trading_mode: str
+    live_toggle: bool
+    live_enabled: bool
+    live_confirmed_at: Optional[datetime] = None
     updated_at: datetime
 
     class Config:
         from_attributes = True
 
+
+
+
+class BacktestRequest(BaseModel):
+    instrument: str
+    strategy_id: Optional[int] = None
+    strategy_type: Optional[str] = None
+    lookback_days: Optional[int] = 90
+
+
+class BacktestMetrics(BaseModel):
+    instrument: str
+    strategy: str
+    trades: int
+    win_rate: float
+    total_return: float
+    average_return: float
+    max_drawdown: float
+
+
+class TradePostmortemRead(BaseModel):
+    id: int
+    execution_id: int
+    reason: str
+    outcome: str
+    error_type: Optional[str] = None
+    suggested_adjustment: Optional[str] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
 
 class BrokerAccountCreate(BaseModel):
     provider: str
@@ -1439,6 +1609,24 @@ class FireTvCommandResponse(BaseModel):
     commands: Optional[list[dict]] = None
 
 
+class PcControlActionRequest(BaseModel):
+    action: str
+    params: dict = Field(default_factory=dict)
+    summary_md: Optional[str] = None
+
+
+class PcControlActionResponse(BaseModel):
+    status: str
+    approval_id: int
+    action_type: str
+
+
+class PcControlPlanRequest(BaseModel):
+    steps: list[dict] = Field(default_factory=list)
+    summary_md: Optional[str] = None
+    rollback_on_failure: bool = True
+
+
 class ApprovalRequestCreate(BaseModel):
     task_id: Optional[int] = None
     step_index: Optional[int] = None
@@ -1461,6 +1649,10 @@ class ApprovalRequestRead(BaseModel):
     expires_at: Optional[datetime] = None
     approved_at: Optional[datetime] = None
     rejected_at: Optional[datetime] = None
+    risk_label: Optional[str] = None
+    rollback_hint: Optional[str] = None
+    approval_tier: Optional[str] = None
+    execution_feedback: Optional[dict] = None
 
     class Config:
         from_attributes = True
@@ -1468,6 +1660,7 @@ class ApprovalRequestRead(BaseModel):
 
 class ApprovalDecision(BaseModel):
     reason: Optional[str] = None
+    approval_code: Optional[str] = None
 
 
 class ConversationStartRequest(BaseModel):
@@ -1784,6 +1977,10 @@ class EmailInboxItem(BaseModel):
     received_at: str
     suggested_action: str
     summary: str
+    importance: int | None = None
+    triage_category: str | None = None
+    should_reply: bool | None = None
+    triage_reasons: list[str] | None = None
 
 
 class EmailThreadResponse(BaseModel):
@@ -1880,6 +2077,115 @@ class HudPinRequest(BaseModel):
     card_id: int
 
 
+
+
+class WorldFileIndexRequest(BaseModel):
+    roots: list[str]
+    enable_ocr: bool = False
+
+
+class WorldEmailIndexRequest(BaseModel):
+    limit: int = 200
+
+
+class WorldImageIndexRequest(BaseModel):
+    roots: list[str]
+
+
+class OnboardingRootsRequest(BaseModel):
+    roots: list[str] = Field(default_factory=list)
+
+
+class OnboardingEmailIndexRequest(BaseModel):
+    max_messages: int = 500
+    since_days: int = 365
+
+
+class OnboardingPreferencesRequest(BaseModel):
+    default_language: Optional[str] = None
+    timezone: Optional[str] = None
+    tone_preset: Optional[str] = None
+
+
+class WorldIndexJobRead(BaseModel):
+    id: int
+    type: str
+    status: str
+    started_at: datetime
+    finished_at: Optional[datetime] = None
+    progress_json: dict = Field(default_factory=dict)
+    error: Optional[str] = None
+
+
+class ResolveQueryRequest(BaseModel):
+    query: str
+    session_id: Optional[str] = None
+    device_id: Optional[str] = None
+
+
+class ResolveOption(BaseModel):
+    label: str
+    ref: str
+
+
+class ResolveHit(BaseModel):
+    type: str
+    id: str
+    title: str
+    score: float
+    why: str
+
+
+class ResolveQueryResponse(BaseModel):
+    answer: str
+    hits: list[ResolveHit] = Field(default_factory=list)
+    needs_disambiguation: bool = False
+    options: list[ResolveOption] = Field(default_factory=list)
+
+
+class ResolveFeedbackRequest(BaseModel):
+    query: str
+    chosen_ref: str
+
+
+class WorldIndexStatusRead(BaseModel):
+    index_type: str
+    status: str
+    started_at: datetime
+    finished_at: Optional[datetime] = None
+    stats: Optional[dict] = None
+
+
+class EmailHistoryRead(BaseModel):
+    message_id: str
+    thread_id: str
+    subject: str
+    from_email: str
+    to: list[str]
+    received_at: str
+    summary: Optional[str] = None
+    entities: Optional[list[str]] = None
+
+
+class WorldQueryRequest(BaseModel):
+    query: str
+    limit: int = 5
+
+
+class WorldQueryResponse(BaseModel):
+    files: list[dict]
+    emails: list[dict]
+    people: list[dict]
+    summary: str
+    query_log_id: int
+
+
+class WorldFeedbackRequest(BaseModel):
+    query_log_id: int
+    selected_type: str
+    selected_id: str
+    feedback: str
+
 class WorldStateSnapshotRead(BaseModel):
     id: int
     user_id: int
@@ -1908,6 +2214,14 @@ class WorldStateConfigRead(BaseModel):
 
 
 class NotificationPolicyUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    quiet_hours: Optional[dict] = None
+    max_notifications_per_hour: Optional[int] = None
+    max_notifications_per_day: Optional[int] = None
+    per_channel: Optional[dict] = None
+    cooldowns: Optional[dict] = None
+    categories_enabled: Optional[dict] = None
+    minimum_priority_to_notify: Optional[int] = Field(default=None, ge=0, le=3)
     focus_mode: Optional[bool] = None
     meeting_silence: Optional[bool] = None
     night_silence: Optional[bool] = None
@@ -1920,6 +2234,14 @@ class NotificationPolicyUpdate(BaseModel):
 class NotificationPolicyRead(BaseModel):
     id: int
     user_id: int
+    enabled: bool
+    quiet_hours: dict
+    max_notifications_per_hour: int
+    max_notifications_per_day: int
+    per_channel: dict
+    cooldowns: dict
+    categories_enabled: dict
+    minimum_priority_to_notify: int
     focus_mode: bool
     meeting_silence: bool
     night_silence: bool
@@ -1940,6 +2262,9 @@ class AttentionDecisionRead(BaseModel):
     reason: str
     urgency_score: int
     requires_ack: bool
+    payload: dict | None = None
+    actions: list[dict] = Field(default_factory=list)
+    snoozed_until: Optional[datetime] = None
     status: str
     created_at: datetime
     acknowledged_at: Optional[datetime] = None
@@ -1947,6 +2272,16 @@ class AttentionDecisionRead(BaseModel):
 
 class AttentionAckRequest(BaseModel):
     decision_id: int
+
+
+class AttentionSnoozeRequest(BaseModel):
+    decision_id: int
+    minutes: int = 30
+
+
+class AttentionApprovalRequest(BaseModel):
+    decision_id: int
+
 
 
 class UserModelRead(BaseModel):
@@ -1989,6 +2324,58 @@ class UserModelApplyRequest(BaseModel):
     proposal_id: int
 
 
+class PersonalProfileRead(BaseModel):
+    core_projects_json: list[dict] = Field(default_factory=list)
+    short_term_goals_json: list[dict] = Field(default_factory=list)
+    long_term_goals_json: list[dict] = Field(default_factory=list)
+    risk_profile_json: dict = Field(default_factory=dict)
+    decision_style_json: dict = Field(default_factory=dict)
+    productivity_pattern_json: dict = Field(default_factory=dict)
+    recurring_issues_json: list[dict] = Field(default_factory=list)
+    preferred_communication_style_json: dict = Field(default_factory=dict)
+    blindspots_json: list[dict] = Field(default_factory=list)
+    summary_json: dict = Field(default_factory=dict)
+    update_timestamp: Optional[datetime] = None
+
+
+class PersonalProfilePatch(BaseModel):
+    core_projects_json: Optional[list[dict]] = None
+    short_term_goals_json: Optional[list[dict]] = None
+    long_term_goals_json: Optional[list[dict]] = None
+    risk_profile_json: Optional[dict] = None
+    decision_style_json: Optional[dict] = None
+    productivity_pattern_json: Optional[dict] = None
+    recurring_issues_json: Optional[list[dict]] = None
+    preferred_communication_style_json: Optional[dict] = None
+    blindspots_json: Optional[list[dict]] = None
+
+
+class ProfileOnboardingQuestion(BaseModel):
+    id: str
+    module: str
+    order: int
+    question: str
+    answer_type: str
+    target_field: str
+
+
+class ProfileOnboardingQuestionsResponse(BaseModel):
+    module: str
+    next_index: int
+    total: int
+    questions: list[ProfileOnboardingQuestion] = Field(default_factory=list)
+    completed: bool = False
+    answered: int = 0
+    remaining: int = 0
+    completeness_score: int = 0
+    next_question_id: Optional[str] = None
+
+
+class ProfileOnboardingAnswerRequest(BaseModel):
+    question_id: str
+    answer: str | list[str] | dict
+
+
 class CoachingAskResponse(BaseModel):
     session_id: int
     category: str
@@ -2011,3 +2398,6 @@ class CoachingHistoryRead(BaseModel):
     evidence: list[dict] = Field(default_factory=list)
     created_at: datetime
     responded_at: Optional[datetime] = None
+
+
+

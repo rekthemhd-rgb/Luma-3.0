@@ -1,6 +1,6 @@
 # Governance Contract (Hard Enforcement)
 
-This document defines the **hard governance guarantees** enforced by Atlas. These rules are enforced in code, not just documented.
+This document defines the **hard governance guarantees** enforced by Jarvis. These rules are enforced in code, not just documented.
 
 ## Core Guarantees
 
@@ -38,3 +38,4 @@ ActionIntent(
 - Attempting to send an email without an approved action intent is rejected.
 - Smart-home actions always return a pending approval before execution.
 - Trade execution requires an approved action intent tied to its approval request.
+

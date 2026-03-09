@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_attention_engine.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_attention_engine.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from datetime import datetime, timedelta
 
@@ -57,3 +61,4 @@ def test_attention_engine_focus_mode_silences_non_critical():
     policy = models.NotificationPolicy(user_id=1, focus_mode=True, night_silence=False)
     decision = engine.evaluate(snapshot, None, None, policy)[0]
     assert decision.decision_type == models.AttentionDecisionType.SILENT
+

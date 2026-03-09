@@ -1,7 +1,12 @@
 import os
+import uuid
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_daily_briefing.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_daily_briefing.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -11,19 +16,20 @@ from libs.core.executor import execute_plan
 
 def test_daily_briefing_end_to_end():
     with TestClient(app) as client:
+        email = f"planner-{uuid.uuid4().hex[:10]}@example.com"
         register = client.post(
             "/auth/register",
             json={
-                "email": "planner@example.com",
+                "email": email,
                 "password": "secret",
                 "role": "OWNER",
             },
         )
-        assert register.status_code in (200, 201)
+        assert register.status_code == 200
 
         login = client.post(
             "/auth/login",
-            data={"username": "planner@example.com", "password": "secret"},
+            data={"username": email, "password": "secret"},
         )
         assert login.status_code == 200
         token = login.json()["access_token"]
@@ -46,3 +52,4 @@ def test_daily_briefing_end_to_end():
         assert "# Actions" in report
         assert "# Results" in report
         assert "# Recommendations" in report
+

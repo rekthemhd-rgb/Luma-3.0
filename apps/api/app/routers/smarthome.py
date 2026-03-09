@@ -2,19 +2,24 @@ from __future__ import annotations
 
 from collections import deque
 from datetime import datetime
+import os
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from libs.core import governance, home_assistant, models, vault
+from libs.core import autonomy, governance, home_assistant, models, vault, hue_client
 from libs.core.schemas import (
     FireTvCommandRequest,
     FireTvCommandResponse,
     HomeAssistantConfigRead,
     HomeAssistantConfigUpdate,
     SmartHomeActionRequest,
+    HueConfigRead,
+    HueConfigUpdate,
+    HueActionRequest,
 )
+
 
 from ..firetv_control import execute_firetv_command
 from ..deps import get_current_user, get_db
@@ -48,6 +53,21 @@ def _get_ha_client(session: Session, user: models.User) -> home_assistant.HomeAs
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Home Assistant not configured")
     token = vault.read_secret(config.token_enc)
     return home_assistant.HomeAssistantClient(config.base_url, token)
+
+
+
+
+
+def _get_hue_client(session: Session, user: models.User) -> hue_client.HueClient:
+    config = (
+        session.query(models.HueBridgeConfig)
+        .filter(models.HueBridgeConfig.user_id == user.id)
+        .first()
+    )
+    if not config:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hue not configured")
+    token = vault.read_secret(config.token_enc)
+    return hue_client.HueClient(config.bridge_ip, token)
 
 
 def _get_ha_client_dep(
@@ -158,6 +178,20 @@ def trigger_scene(
     if not entity_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing entity_id")
     _rate_limit(user.id)
+    devmode = os.getenv("JARVIS_DISABLE_CELERY", "").lower() == "true"
+    if not devmode:
+        approval = autonomy.ensure_approved_or_request(
+            session,
+            user.id,
+            "smarthome_action",
+            {"domain": "scene", "service": "turn_on", "entity_id": entity_id},
+            summary_md=f"Smart-home scene trigger {entity_id}",
+        )
+        if approval:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"approval_id": approval.id, "message": "Approval required"},
+            )
     client.call_service("scene", "turn_on", {"entity_id": entity_id})
     create_hud_card(
         session,
@@ -195,6 +229,124 @@ def call_action(
     return {"status": "pending_approval", "approval_id": approval.id}
 
 
+
+
+@router.get("/hue/discover")
+def hue_discover(user: models.User = Depends(get_current_user)):
+    bridges = hue_client.HueClient.discover()
+    return [{"id": bridge.id, "ip": bridge.ip} for bridge in bridges]
+
+
+@router.post("/hue/create_user")
+def hue_create_user(
+    payload: dict,
+    user: models.User = Depends(get_current_user),
+):
+    bridge_ip = payload.get("bridge_ip")
+    if not bridge_ip:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing bridge_ip")
+    try:
+        username = hue_client.HueClient.create_user(bridge_ip)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return {"username": username}
+
+
+@router.post("/hue/config", response_model=HueConfigRead)
+def hue_config(
+    payload: HueConfigUpdate,
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    secret = vault.store_secret(payload.username)
+    config = (
+        session.query(models.HueBridgeConfig)
+        .filter(models.HueBridgeConfig.user_id == user.id)
+        .first()
+    )
+    now = datetime.utcnow()
+    if config:
+        config.bridge_ip = payload.bridge_ip
+        config.token_enc = secret.ciphertext
+        config.updated_at = now
+    else:
+        config = models.HueBridgeConfig(
+            user_id=user.id,
+            bridge_ip=payload.bridge_ip,
+            token_enc=secret.ciphertext,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(config)
+    session.add(
+        models.AuditLog(
+            actor_id=user.id,
+            action="hue_config_updated",
+            path="/smarthome/hue/config",
+            method="POST",
+        )
+    )
+    return HueConfigRead.model_validate(config)
+
+
+@router.get("/hue/lights")
+def hue_lights(
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    client = _get_hue_client(session, user)
+    lights = client.list_lights()
+    return [light.__dict__ for light in lights]
+
+
+@router.get("/hue/scenes")
+def hue_scenes(
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    client = _get_hue_client(session, user)
+    scenes = client.list_scenes()
+    return [scene.__dict__ for scene in scenes]
+
+
+@router.post("/hue/action")
+def hue_action(
+    payload: HueActionRequest,
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    client = _get_hue_client(session, user)
+    if payload.scene_id:
+        approval = autonomy.ensure_approved_or_request(
+            session,
+            user.id,
+            "smarthome_action",
+            {"scene_id": payload.scene_id, "provider": "hue"},
+            summary_md=f"Hue scene {payload.scene_id}",
+        )
+        if approval:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"approval_id": approval.id, "message": "Approval required"},
+            )
+        client.activate_scene(payload.scene_id)
+        return {"status": "scene_triggered"}
+    if payload.light_id and payload.on is not None:
+        approval = autonomy.ensure_approved_or_request(
+            session,
+            user.id,
+            "smarthome_action",
+            {"light_id": payload.light_id, "on": payload.on, "provider": "hue"},
+            summary_md=f"Hue light {payload.light_id} set {payload.on}",
+        )
+        if approval:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"approval_id": approval.id, "message": "Approval required"},
+            )
+        client.set_light_state(payload.light_id, payload.on)
+        return {"status": "light_updated"}
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing action")
 @router.post("/firetv", response_model=FireTvCommandResponse)
 def firetv_command(
     payload: FireTvCommandRequest,
@@ -203,6 +355,20 @@ def firetv_command(
     client: home_assistant.HomeAssistantClient = Depends(_get_ha_client_dep),
 ):
     _rate_limit(user.id)
+    # Immediate media commands are treated as low-risk device operations.
+    if payload.delay_minutes and payload.delay_minutes > 0:
+        approval = autonomy.ensure_approved_or_request(
+            session,
+            user.id,
+            "firetv_command",
+            payload.model_dump(),
+            summary_md=f"Fire TV command: {payload.command}",
+        )
+        if approval:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"approval_id": approval.id, "message": "Approval required"},
+            )
     result = execute_firetv_command(session, user, payload, source="smarthome", client=client)
     return FireTvCommandResponse(
         status=result["status"],

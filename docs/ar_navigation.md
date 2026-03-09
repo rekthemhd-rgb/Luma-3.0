@@ -1,6 +1,6 @@
 # AR Client Navigation Cards
 
-Atlas exposes navigation state via HUD cards and dedicated navigation endpoints. AR clients can poll
+Jarvis exposes navigation state via HUD cards and dedicated navigation endpoints. AR clients can poll
 the navigation endpoints and subscribe to the server-sent event stream to render real-time updates.
 
 ## Endpoints
@@ -62,3 +62,4 @@ Suggested rendering:
 - Primary line: destination
 - Secondary line: ETA minutes
 - Tertiary line: next step
+

@@ -1,0 +1,9 @@
+{
+  "name": "Jarvis HUD",
+  "short_name": "Jarvis",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#030712",
+  "theme_color": "#030712"
+}
+

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import os
 import hashlib
 import secrets
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from libs.core import learning, models, style, user_model
+from libs.core import learning, models, style, user_model, google_oauth
 from libs.core.workstyle import get_or_create_work_style
 from libs.core.calendar_tools import CalendarTool
 from libs.core.crypto import decrypt
@@ -36,7 +38,9 @@ def get_calendar_client_for_user(session: Session, user: models.User) -> Calenda
     )
     if not account:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Google connector not found")
-    access_token = decrypt(account.access_token_enc)
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "")
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    access_token = google_oauth.ensure_google_access_token(session, account, client_id, client_secret)
     return GoogleCalendarClient(access_token)
 
 
@@ -56,6 +60,8 @@ def get_calendar_client_optional(
     try:
         return get_calendar_client_for_user(session, user)
     except HTTPException:
+        return None
+    except Exception:
         return None
 
 
@@ -144,6 +150,7 @@ def update_event(
         )
         session.add(record)
         session.flush()
+        session.commit()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={"confirmation_token": token},
@@ -192,6 +199,74 @@ def update_event(
     return CalendarEventRead(**event.__dict__)
 
 
+
+
+@router.get("/today", response_model=list[CalendarEventRead])
+def today_agenda(
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+    tool: CalendarTool = Depends(get_calendar_client),
+):
+    now = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    end = now.replace(hour=23, minute=59, second=59, microsecond=0)
+    events = tool.list(now.isoformat() + "Z", end.isoformat() + "Z")
+    for event in events:
+        upsert_contacts_from_attendees(session, user, event.attendees)
+    return [CalendarEventRead(**event.__dict__) for event in events]
+
+
+@router.get("/travel_suggestions")
+def travel_suggestions(
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    account = (
+        session.query(models.OAuthAccount)
+        .filter(models.OAuthAccount.user_id == user.id, models.OAuthAccount.provider == "google")
+        .first()
+    )
+    if not account:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Google connector not found")
+    location = (
+        session.query(models.UserLocation)
+        .filter(models.UserLocation.user_id == user.id)
+        .first()
+    )
+    if not location:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Location not set")
+    profile = (
+        session.query(models.MobilityProfile)
+        .filter(models.MobilityProfile.user_id == user.id)
+        .first()
+    )
+    mode = profile.default_mode if profile else "walk"
+    buffer_minutes = profile.buffer_minutes if profile else 10
+    provider = None
+    try:
+        provider = get_maps_provider()
+    except Exception:
+        provider = None
+    now = datetime.utcnow()
+    end_of_day = datetime.utcnow().replace(hour=23, minute=59, second=59, microsecond=0)
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "")
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    access_token = google_oauth.ensure_google_access_token(session, account, client_id, client_secret)
+    calendar = GoogleCalendarClient(access_token)
+    events = calendar.list(now.isoformat() + "Z", end_of_day.isoformat() + "Z")
+    origin = f"{location.latitude},{location.longitude}"
+    plan = proactive.orchestrate_plan(
+        events=events,
+        provider=provider,
+        origin=origin,
+        mode=mode,
+        buffer_minutes=buffer_minutes,
+        now=now,
+        checkpoints=[60, 30, 15],
+    )
+    return {
+        "questions": [question.__dict__ for question in plan.questions],
+        "adjustments": [adjustment.__dict__ for adjustment in plan.adjustments],
+    }
 @router.post("/invite-message", response_model=TonePreviewResponse)
 def invite_message(
     payload: dict,

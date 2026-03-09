@@ -13,7 +13,7 @@ from redis import Redis
 from redis.exceptions import RedisError
 from starlette.responses import JSONResponse, Response
 
-logger = logging.getLogger("atlas.rate_limit")
+logger = logging.getLogger("jarvis.rate_limit")
 
 _DEFAULT_WINDOW_SECONDS = 60
 
@@ -116,21 +116,25 @@ def _hash_identifier(value: str) -> str:
 
 def _build_rule(request: Request) -> RateLimitRule | None:
     path = request.url.path
-    if path in {"/auth/login", "/auth/register"} and request.method == "POST":
-        client_host = request.client.host if request.client else "unknown"
+    if path == "/auth/login" and request.method == "POST":
+        client_ip = request.headers.get("X-Forwarded-For")
+        if client_ip:
+            client_ip = client_ip.split(",", 1)[0].strip()
+        if not client_ip:
+            client_ip = request.client.host if request.client else "unknown"
         return RateLimitRule(
-            key_prefix="auth",
-            identifier=_hash_identifier(client_host),
+            key_prefix="auth_login",
+            identifier=_hash_identifier(client_ip),
             limit=10,
             window_seconds=_DEFAULT_WINDOW_SECONDS,
         )
-    if path == "/assistant/command" and request.method == "POST":
+    if path.startswith("/assistant/command") and request.method == "POST":
         token = request.headers.get("X-Device-Token") or "missing"
         return RateLimitRule(
             key_prefix="assistant_command",
             identifier=_hash_identifier(token),
             limit=30,
-            window_seconds=_DEFAULT_WINDOW_SECONDS,
+            window_seconds=3600,
         )
     if path == "/events" and request.method == "GET":
         token = request.headers.get("X-Device-Token") or "missing"
@@ -141,7 +145,7 @@ def _build_rule(request: Request) -> RateLimitRule | None:
             window_seconds=_DEFAULT_WINDOW_SECONDS,
         )
     if path == "/admin/sql" and request.method == "POST":
-        token = request.headers.get("Authorization") or "missing"
+        token = request.headers.get("X-Device-Token") or "missing"
         return RateLimitRule(
             key_prefix="admin_sql",
             identifier=_hash_identifier(token),
@@ -149,7 +153,7 @@ def _build_rule(request: Request) -> RateLimitRule | None:
             window_seconds=_DEFAULT_WINDOW_SECONDS,
         )
     if path.startswith("/data/"):
-        token = request.headers.get("Authorization") or "missing"
+        token = request.headers.get("X-Device-Token") or "missing"
         return RateLimitRule(
             key_prefix="data_access",
             identifier=_hash_identifier(token),
@@ -169,7 +173,7 @@ async def rate_limit_middleware(
     try:
         allowed, retry_after = get_rate_limiter().check(rule)
     except RateLimiterUnavailable:
-        if request.url.path in {"/assistant/command", "/auth/login", "/auth/register"}:
+        if request.url.path in {"/assistant/command", "/auth/login"}:
             return JSONResponse(
                 {"detail": "Rate limiter unavailable", "error_code": "rate_limiter_unavailable"},
                 status_code=503,
@@ -182,3 +186,4 @@ async def rate_limit_middleware(
             headers={"Retry-After": str(max(1, retry_after))},
         )
     return await call_next(request)
+

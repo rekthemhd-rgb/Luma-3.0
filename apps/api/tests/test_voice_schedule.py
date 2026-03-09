@@ -1,7 +1,11 @@
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_voice_schedule.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_voice_schedule.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -74,7 +78,7 @@ def test_voice_schedule_creates_cards_and_approval():
             headers=headers,
             json={
                 "session_id": session_id,
-                "text": "Atlas, schlage Max drei Optionen vor, bevorzugt Vormittag.",
+                "text": "Jarvis, schlage Max drei Optionen vor, bevorzugt Vormittag.",
                 "channel": "voice",
                 "push_to_talk": True,
             },
@@ -88,3 +92,4 @@ def test_voice_schedule_creates_cards_and_approval():
         assert approvals.status_code == 200
         assert len(approvals.json()) == 1
     app.dependency_overrides.clear()
+

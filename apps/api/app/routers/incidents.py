@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from libs.core import models
+from libs.core import autonomy, models
 from libs.core.schemas import IncidentCreate, IncidentRead
 
 from ..deps import enforce_kill_switch, get_db, require_roles
@@ -41,11 +41,23 @@ def get_incident(incident_id: int, session: Session = Depends(get_db)):
 def delete_incident(
     incident_id: int,
     session: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
+    user: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
     __: None = Depends(enforce_kill_switch),
 ):
     incident = session.get(models.Incident, incident_id)
     if not incident:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
+    approval = autonomy.ensure_approved_or_request(
+        session,
+        user.id,
+        "delete_data",
+        {"kind": "incident", "incident_id": incident_id},
+        summary_md=f"Delete incident {incident_id}",
+    )
+    if approval:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"approval_id": approval.id, "message": "Approval required to delete incident"},
+        )
     session.delete(incident)
     return None

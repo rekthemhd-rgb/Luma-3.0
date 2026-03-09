@@ -3,8 +3,12 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_data_access.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_data_access.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -26,7 +30,7 @@ def test_data_query_and_export_flow() -> None:
 
     with get_session() as session:
         user = session.query(models.User).filter(models.User.email == "data-owner@example.com").first()
-        memory = models.MemoryItem(user_id=user.id, content="Atlas onboarding checklist", created_at=datetime.utcnow())
+        memory = models.MemoryItem(user_id=user.id, content="Jarvis onboarding checklist", created_at=datetime.utcnow())
         session.add(memory)
         session.flush()
         memory_id = memory.id
@@ -120,3 +124,4 @@ def test_data_query_and_export_flow() -> None:
         headers=headers,
     )
     assert approval.status_code == 409
+

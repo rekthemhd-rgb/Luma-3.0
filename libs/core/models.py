@@ -39,6 +39,12 @@ class ActionIntentStatus(str, enum.Enum):
     REJECTED = "rejected"
 
 
+class UndoStatus(str, enum.Enum):
+    PENDING = "pending"
+    UNDONE = "undone"
+    FAILED = "failed"
+
+
 class ConversationStatus(str, enum.Enum):
     IDLE = "IDLE"
     REQUEST_CONSENT = "REQUEST_CONSENT"
@@ -53,6 +59,12 @@ class ConversationStatus(str, enum.Enum):
 class MemoryType(str, enum.Enum):
     SEMANTIC = "semantic"
     EPISODIC = "episodic"
+
+
+class MemoryImportance(str, enum.Enum):
+    LOW = "low"
+    NORMAL = "normal"
+    HIGH = "high"
 
 
 class SearchVector(TypeDecorator):
@@ -120,6 +132,17 @@ class DevicePairing(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     redeemed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class DevicePairingCode(Base):
+    __tablename__ = "device_pairing_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class ActionIntent(Base):
@@ -193,13 +216,31 @@ class MemoryItem(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
-    type: Mapped[MemoryType] = mapped_column(Enum(MemoryType), default=MemoryType.SEMANTIC)
+    type: Mapped[MemoryType] = mapped_column(
+        Enum(
+            MemoryType,
+            values_callable=lambda enum_cls: [entry.value for entry in enum_cls],
+            name="memorytype",
+        ),
+        default=MemoryType.SEMANTIC,
+    )
     content: Mapped[str] = mapped_column(Text)
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     ttl_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     tags: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     search_vector: Mapped[str | None] = mapped_column(SearchVector, nullable=True)
+    importance: Mapped[MemoryImportance] = mapped_column(
+        Enum(
+            MemoryImportance,
+            values_callable=lambda enum_cls: [entry.value for entry in enum_cls],
+            name="memoryimportance",
+        ),
+        default=MemoryImportance.NORMAL,
+    )
+    access_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_accessed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    review_prompted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -224,6 +265,22 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     actor = relationship("User", back_populates="audit_logs")
+
+
+class UndoLog(Base):
+    __tablename__ = "undo_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    action_type: Mapped[str] = mapped_column(String(80))
+    action_payload_json: Mapped[dict] = mapped_column(JSON)
+    undo_strategy: Mapped[str] = mapped_column(String(80))
+    undo_payload_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[UndoStatus] = mapped_column(Enum(UndoStatus), default=UndoStatus.PENDING)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class SmalltalkLog(Base):
@@ -287,7 +344,14 @@ class WakewordWindow(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     command_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     cancel_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    status: Mapped[WakewordWindowStatus] = mapped_column(Enum(WakewordWindowStatus), default=WakewordWindowStatus.OPEN)
+    status: Mapped[WakewordWindowStatus] = mapped_column(
+        Enum(
+            WakewordWindowStatus,
+            values_callable=lambda enum_cls: [entry.value for entry in enum_cls],
+            name="wakewordwindowstatus",
+        ),
+        default=WakewordWindowStatus.OPEN,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 class UserLocation(Base):
@@ -355,7 +419,14 @@ class ApprovalRequest(Base):
     action_type: Mapped[str] = mapped_column(String(50))
     action_payload_json: Mapped[dict] = mapped_column(JSON)
     summary_md: Mapped[str] = mapped_column(Text)
-    status: Mapped[ApprovalStatus] = mapped_column(Enum(ApprovalStatus), default=ApprovalStatus.PENDING)
+    status: Mapped[ApprovalStatus] = mapped_column(
+        Enum(
+            ApprovalStatus,
+            values_callable=lambda enum_cls: [entry.value for entry in enum_cls],
+            name="approvalstatus",
+        ),
+        default=ApprovalStatus.PENDING,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -517,9 +588,26 @@ class HudCard(Base):
     card_type: Mapped[str] = mapped_column(String(50))
     payload_json: Mapped[dict] = mapped_column(JSON)
     priority: Mapped[int] = mapped_column(Integer, default=50)
-    status: Mapped[HudCardStatus] = mapped_column(Enum(HudCardStatus), default=HudCardStatus.ACTIVE)
+    status: Mapped[HudCardStatus] = mapped_column(
+        Enum(
+            HudCardStatus,
+            values_callable=lambda enum_cls: [entry.value for entry in enum_cls],
+            name="hudcardstatus",
+        ),
+        default=HudCardStatus.ACTIVE,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class AttentionSnooze(Base):
+    __tablename__ = "attention_snoozes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    decision_id: Mapped[int] = mapped_column(Integer, ForeignKey("attention_decisions.id"), unique=True)
+    snoozed_until: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class FollowUpStatus(str, enum.Enum):
@@ -535,7 +623,7 @@ class FollowUp(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
     contact_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("contacts.id"), nullable=True)
-    source: Mapped[str] = mapped_column(String(50))
+    source: Mapped[str] = mapped_column(String(50), default="assistant")
     due_at: Mapped[datetime] = mapped_column(DateTime)
     suggested_action: Mapped[str] = mapped_column(Text)
     status: Mapped[FollowUpStatus] = mapped_column(Enum(FollowUpStatus), default=FollowUpStatus.OPEN)
@@ -706,6 +794,20 @@ class PreferenceAdjustmentStatus(str, enum.Enum):
     DISMISSED = "dismissed"
 
 
+class LearningItemType(str, enum.Enum):
+    USER_CORRECTION = "user_correction"
+    EXECUTION_FAILURE = "execution_failure"
+    FACT_ERROR = "fact_error"
+
+
+class LearningAdjustmentStatus(str, enum.Enum):
+    PROPOSED = "proposed"
+    APPLIED = "applied"
+    AWAITING_APPROVAL = "awaiting_approval"
+    ROLLED_BACK = "rolled_back"
+    REJECTED = "rejected"
+
+
 class TruthConsentMode(str, enum.Enum):
     ALWAYS_ASK = "always_ask"
     ASK_IF_SEVERE = "ask_if_severe"
@@ -809,6 +911,33 @@ class NotificationPolicy(Base):
     night_end_hour: Mapped[int] = mapped_column(Integer, default=7)
     late_risk_threshold_minutes: Mapped[int] = mapped_column(Integer, default=15)
     overload_cooldown_minutes: Mapped[int] = mapped_column(Integer, default=120)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    quiet_hours_json: Mapped[dict] = mapped_column(
+        JSON,
+        default=lambda: {"start": "22:00", "end": "07:30", "timezone": "Europe/Berlin"},
+    )
+    max_notifications_per_hour: Mapped[int] = mapped_column(Integer, default=4)
+    max_notifications_per_day: Mapped[int] = mapped_column(Integer, default=20)
+    per_channel_json: Mapped[dict] = mapped_column(
+        JSON,
+        default=lambda: {"hud": True, "mobile_push": True, "voice_hint": True},
+    )
+    cooldowns_json: Mapped[dict] = mapped_column(
+        JSON,
+        default=lambda: {"calendar": 15, "email": 60, "trading": 120, "system": 10, "files": 30, "health": 30},
+    )
+    categories_enabled_json: Mapped[dict] = mapped_column(
+        JSON,
+        default=lambda: {
+            "calendar": True,
+            "email": True,
+            "trading": True,
+            "files": True,
+            "system": True,
+            "health": True,
+        },
+    )
+    minimum_priority_to_notify: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -824,6 +953,7 @@ class AttentionDecision(Base):
     message: Mapped[str] = mapped_column(Text)
     reason: Mapped[str] = mapped_column(String(100))
     urgency_score: Mapped[int] = mapped_column(Integer)
+    payload_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     requires_ack: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[AttentionDecisionStatus] = mapped_column(
         Enum(AttentionDecisionStatus),
@@ -1045,6 +1175,7 @@ class OAuthAccount(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     provider: Mapped[str] = mapped_column(String(50))
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    account_email: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     access_token_enc: Mapped[str] = mapped_column(Text)
     refresh_token_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     scopes: Mapped[list[str]] = mapped_column(JSON)
@@ -1193,6 +1324,10 @@ class TradeConfig(Base):
     max_trades_per_day: Mapped[int] = mapped_column(Integer, default=5)
     instrument_whitelist: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     paper_trading_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    trading_mode: Mapped[str] = mapped_column(String(20), default="PAPER")
+    live_toggle: Mapped[bool] = mapped_column(Boolean, default=False)
+    live_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    live_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
@@ -1246,6 +1381,18 @@ class TradeExecution(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class TradePostmortem(Base):
+    __tablename__ = "trade_postmortems"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    execution_id: Mapped[int] = mapped_column(Integer, ForeignKey("trade_executions.id"))
+    reason: Mapped[str] = mapped_column(Text)
+    outcome: Mapped[str] = mapped_column(String(50))
+    error_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    suggested_adjustment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class MemoryNode(Base):
     __tablename__ = "memory_nodes"
 
@@ -1283,7 +1430,6 @@ class FileAsset(Base):
     modified_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     owner_user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
 
-
 class AssetTag(Base):
     __tablename__ = "asset_tags"
 
@@ -1291,6 +1437,17 @@ class AssetTag(Base):
     asset_id: Mapped[int] = mapped_column(Integer, ForeignKey("file_assets.id"))
     tag: Mapped[str] = mapped_column(String(100))
     source: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AssetSummary(Base):
+    __tablename__ = "asset_summaries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    asset_id: Mapped[int] = mapped_column(Integer, ForeignKey("file_assets.id"))
+    summary: Mapped[str] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    source: Mapped[str] = mapped_column(String(50))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -1378,6 +1535,105 @@ class FaceInstance(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class FileEmbedding(Base):
+    __tablename__ = "file_embeddings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    asset_id: Mapped[int] = mapped_column(Integer, ForeignKey("file_assets.id"))
+    embedding_vector: Mapped[list[float]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EmailHistory(Base):
+    __tablename__ = "email_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    message_id: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    thread_id: Mapped[str] = mapped_column(String(255), index=True)
+    subject: Mapped[str] = mapped_column(String(255))
+    from_email: Mapped[str] = mapped_column(String(255))
+    to_json: Mapped[list[str]] = mapped_column(JSON, default=list)
+    received_at: Mapped[str] = mapped_column(String(255))
+    snippet: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    entities_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    embedding_vector: Mapped[list[float]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class WorldIndexRun(Base):
+    __tablename__ = "world_index_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    index_type: Mapped[str] = mapped_column(String(50))
+    status: Mapped[str] = mapped_column(String(50))
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    stats_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class WorldQueryLog(Base):
+    __tablename__ = "world_query_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    query_text: Mapped[str] = mapped_column(Text)
+    results_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class WorldFeedback(Base):
+    __tablename__ = "world_feedback"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    query_log_id: Mapped[int] = mapped_column(Integer, ForeignKey("world_query_logs.id"))
+    selected_type: Mapped[str] = mapped_column(String(50))
+    selected_id: Mapped[str] = mapped_column(String(255))
+    feedback: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class WorldEntityStat(Base):
+    __tablename__ = "world_entity_stats"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    entity_type: Mapped[str] = mapped_column(String(50))
+    entity_id: Mapped[str] = mapped_column(String(255))
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class LearningItem(Base):
+    __tablename__ = "learning_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    type: Mapped[LearningItemType] = mapped_column(Enum(LearningItemType))
+    context_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    evidence_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class LearningAdjustment(Base):
+    __tablename__ = "learning_adjustments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"))
+    learning_item_id: Mapped[int] = mapped_column(Integer, ForeignKey("learning_items.id"))
+    proposal_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[LearningAdjustmentStatus] = mapped_column(
+        Enum(LearningAdjustmentStatus),
+        default=LearningAdjustmentStatus.PROPOSED,
+    )
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    rollback_ref: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class VideoTranscript(Base):
     __tablename__ = "video_transcripts"
 
@@ -1421,5 +1677,16 @@ class WorldStateConfig(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), unique=True)
     refresh_intervals_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class HueBridgeConfig(Base):
+    __tablename__ = "hue_bridge_configs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), unique=True)
+    bridge_ip: Mapped[str] = mapped_column(String(255))
+    token_enc: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

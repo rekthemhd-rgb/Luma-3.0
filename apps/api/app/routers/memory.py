@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import cast, func, or_, select, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
-from libs.core import models
+from libs.core import autonomy, models
 from libs.core.schemas import MemoryForget, MemoryItemCreate, MemoryItemRead, MemorySearchResult
 
 from ..deps import enforce_kill_switch, get_db, require_roles
@@ -89,12 +90,24 @@ def search_memory(
 def delete_memory(
     memory_id: int,
     session: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
+    user: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
     __: None = Depends(enforce_kill_switch),
 ):
     item = session.get(models.MemoryItem, memory_id)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Memory not found")
+    approval = autonomy.ensure_approved_or_request(
+        session,
+        user.id,
+        "delete_data",
+        {"kind": "memory_item", "memory_id": memory_id},
+        summary_md=f"Delete memory item {memory_id}",
+    )
+    if approval:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"approval_id": approval.id, "message": "Approval required to delete memory"},
+        )
     session.delete(item)
     return None
 
@@ -103,16 +116,19 @@ def delete_memory(
 def forget_memory(
     payload: MemoryForget,
     session: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
+    user: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
     __: None = Depends(enforce_kill_switch),
 ):
-    query = session.query(models.MemoryItem)
+    query = session.query(models.MemoryItem).filter(models.MemoryItem.user_id == user.id)
     if payload.type:
         query = query.filter(models.MemoryItem.type == payload.type)
     if payload.source:
         query = query.filter(models.MemoryItem.source == payload.source)
     if payload.tag:
-        query = query.filter(models.MemoryItem.tags.contains([payload.tag]))
+        if session.bind and session.bind.dialect.name == "postgresql":
+            query = query.filter(cast(models.MemoryItem.tags, JSONB).contains([payload.tag]))
+        else:
+            query = query.filter(models.MemoryItem.tags.contains([payload.tag]))
 
     deleted = query.delete(synchronize_session=False)
     return {"deleted": deleted}

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Atlas Desk Surface</title>
+    <title>Jarvis Desk Surface</title>
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <style>
       :root {
@@ -397,7 +397,7 @@
         outline: none;
       }
 
-      .atlas-actions {
+      .jarvis-actions {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
@@ -488,7 +488,7 @@
     </header>
 
     <div class="voice-strip">
-      <div><strong>Voice first.</strong> Say “Atlas” then your command.</div>
+      <div><strong>Voice first.</strong> Say “Jarvis” then your command.</div>
       <div>Mobile remote supported via <code>?device_token=…</code> · <a class="calibration-link" href="/desk/calibration">Calibrate pointer</a></div>
     </div>
 
@@ -496,7 +496,7 @@
       <section
         class="panel"
         data-area="cards"
-        hx-get="/desk/partials/cards{% if token %}?device_token={{ token }}{% endif %}"
+        hx-get="/desk/partials/cards{% if token or approval_feedback %}?{% if token %}device_token={{ token }}{% endif %}{% if approval_feedback %}{% if token %}&{% endif %}approval_feedback={{ approval_feedback }}{% endif %}{% endif %}"
         hx-trigger="load, refresh, every 10s"
         hx-swap="innerHTML"
       >
@@ -574,6 +574,10 @@
       events.addEventListener("dev_update", () => refreshPanel(partials.dev));
       events.addEventListener("smarthome_update", () => refreshPanel(partials.actions));
       events.addEventListener("planning_update", () => refreshPanel(partials.timeline));
+      events.addEventListener("pc_control_update", () => {
+        refreshPanel(partials.cards);
+        refreshPanel(partials.actions);
+      });
 
       const pointerHalo = document.getElementById("pointer-halo");
       let pointerEnabled = false;
@@ -609,3 +613,4 @@
     </script>
   </body>
 </html>
+

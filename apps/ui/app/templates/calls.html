@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Atlas Calls</title>
+    <title>Jarvis Calls</title>
     <style>
       body { font-family: sans-serif; margin: 2rem; }
       .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
@@ -56,7 +56,7 @@
             <option value="voicemail" {% if policy.unknown_action == "voicemail" %}selected{% endif %}>Voicemail</option>
             <option value="callback" {% if policy.unknown_action == "callback" %}selected{% endif %}>Suggest callback</option>
             <option value="schedule" {% if policy.unknown_action == "schedule" %}selected{% endif %}>Suggest meeting</option>
-            <option value="assistant" {% if policy.unknown_action == "assistant" %}selected{% endif %}>Atlas handles</option>
+            <option value="assistant" {% if policy.unknown_action == "assistant" %}selected{% endif %}>Jarvis handles</option>
           </select>
         </label>
         <label>Scheduling Permission (propose only)
@@ -162,3 +162,4 @@
     </section>
   </body>
 </html>
+

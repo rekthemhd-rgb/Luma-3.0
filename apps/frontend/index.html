@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Jarvis Frontend</title>
+</head>
+<body>
+    <h1>Frontend</h1>
+    <input id="text" placeholder="Say something" />
+    <button id="send">Send</button>
+    <pre id="response"></pre>
+    <script>
+    document.getElementById('send').addEventListener('click', async () => {
+        const text = document.getElementById('text').value;
+        const res = await fetch('http://localhost:8000/assistant/command', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text, channel: 'text' })
+        });
+        document.getElementById('response').textContent = JSON.stringify(await res.json(), null, 2);
+    });
+    </script>
+</body>
+</html>
+

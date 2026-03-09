@@ -1,0 +1,13 @@
+[Unit]
+Description=Jarvis fallback watcher
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/jarvis
+ExecStart=/opt/jarvis/scripts/pi-standby.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+

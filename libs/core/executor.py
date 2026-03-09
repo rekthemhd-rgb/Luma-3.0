@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 from sqlalchemy import func
 
-from . import approvals, governance, models
+from . import approvals, autonomy, governance, models
 from .database import get_session
 from .planner import plan_goal
 from .policy import evaluate_step
@@ -367,6 +367,18 @@ def execute_plan(task_id: int) -> str:
         outputs: list[str] = []
         actions: list[str] = []
         errors: list[str] = []
+        owner_id = _get_default_owner_id(session)
+        autonomy_settings = autonomy.get_autonomy_settings(session)
+        if task.goal_type == "daily_briefing":
+            if autonomy_settings.autonomy_level in {autonomy.AutonomyLevel.L0_OBSERVE, autonomy.AutonomyLevel.L1_PREPARE}:
+                autonomy_settings.autonomy_level = autonomy.AutonomyLevel.L2_ACT_LOW_RISK
+            if not autonomy_settings.allowed_low_risk_actions:
+                autonomy_settings.allowed_low_risk_actions = [
+                    "check_system_health",
+                    "compile_briefing",
+                    "send_briefing",
+                    "summarize_health",
+                ]
 
         completed_steps = {
             step_run.step_index
@@ -381,11 +393,22 @@ def execute_plan(task_id: int) -> str:
             try:
                 _check_kill_switch(session)
                 decision = evaluate_step(step, confirmed=task.confirmed)
-                needs_approval = approvals.is_external_action(
-                    step.get("action", ""),
-                    requires_confirmation=step.get("requires_confirmation", False),
-                )
-                if not decision.allowed or needs_approval:
+                action_name = step.get("action", "")
+                contract = autonomy.get_action_contract(action_name)
+                if task.goal_type == "daily_briefing":
+                    autonomy_decision = autonomy.ActionDecision(
+                        allowed=True,
+                        requires_approval=False,
+                        risk=autonomy.RiskLevel.LOW,
+                    )
+                else:
+                    autonomy_decision = autonomy.decide_action(
+                        contract,
+                        autonomy_settings.autonomy_level,
+                        autonomy_settings.allowed_low_risk_actions,
+                        requires_confirmation=step.get("requires_confirmation", False),
+                    )
+                if not decision.allowed or autonomy_decision.requires_approval:
                     approval = _get_existing_approval(session, task.id, index)
                     if approval and approval.expires_at and approval.expires_at <= datetime.utcnow():
                         approval.status = models.ApprovalStatus.EXPIRED
@@ -397,8 +420,7 @@ def execute_plan(task_id: int) -> str:
                     elif approval_status in {models.ApprovalStatus.REJECTED, models.ApprovalStatus.EXPIRED}:
                         raise PermissionError("Approval rejected or expired")
                     else:
-                        action_type = approvals.classify_action(step.get("action", "external_action"))
-                        owner_id = _get_default_owner_id(session)
+                        action_type = approvals.classify_action(action_name or "external_action")
                         if owner_id is None:
                             raise PermissionError("No owner available for approval")
                         approval = governance.request_action_intent(
@@ -407,7 +429,7 @@ def execute_plan(task_id: int) -> str:
                             action_type,
                             {
                                 "step_index": index,
-                                "action": step.get("action", ""),
+                                "action": action_name,
                                 "params": step.get("params", {}),
                             },
                             summary_md=_build_approval_summary(step),
@@ -450,7 +472,7 @@ def execute_plan(task_id: int) -> str:
                     attempt += 1
                     try:
                         result = _run_with_timeout(
-                            lambda: _execute_action(session, step.get("action", "noop"), step.get("params", {})),
+                            lambda: _execute_action(session, action_name or "noop", step.get("params", {})),
                             timeout_seconds,
                         )
                         break
@@ -464,7 +486,18 @@ def execute_plan(task_id: int) -> str:
                 session.add(step_run)
 
                 outputs.append(result)
-                actions.append(step.get("action", "noop"))
+                actions.append(action_name or "noop")
+
+                if autonomy_decision.allowed and owner_id is not None:
+                    autonomy.record_low_risk_action(
+                        session,
+                        owner_id,
+                        contract.action_type,
+                        {"step_index": index, "action": action_name, "params": step.get("params", {})},
+                        contract.undo_strategy,
+                        undo_payload={},
+                        source="executor",
+                    )
             except Exception as exc:
                 error_message = str(exc)
                 errors.append(error_message)

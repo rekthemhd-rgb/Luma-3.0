@@ -1,18 +1,18 @@
-version: "3.9"
+﻿version: "3.9"
 
 services:
   db:
     image: postgres:15
     environment:
-      POSTGRES_DB: atlas
-      POSTGRES_USER: atlas
-      POSTGRES_PASSWORD: atlas
+      POSTGRES_DB: jarvis
+      POSTGRES_USER: jarvis
+      POSTGRES_PASSWORD: jarvis
     ports:
       - "5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U atlas"]
+      test: ["CMD-SHELL", "pg_isready -U jarvis"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -34,16 +34,32 @@ services:
       dockerfile: apps/api/Dockerfile
       args:
         PYTHON_VERSION: "3.11"
+    restart: unless-stopped
+    command: ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     environment:
-      DATABASE_URL: postgresql+psycopg://atlas:atlas@db:5432/atlas
+      DATABASE_URL: postgresql+psycopg://jarvis:jarvis@db:5432/jarvis
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
+      JARVIS_NO_LOGIN: "true"
+      JARVIS_KEEP_ALL_TURNS: "true"
+      JARVIS_AUTO_RESEARCH: "true"
       JWT_SECRET: dev-secret
       DEFAULT_OWNER_EMAIL: owner@example.com
       DEFAULT_OWNER_PASSWORD: owner
+      JARVIS_MASTER_KEY: ${JARVIS_MASTER_KEY}
       VAULT_OBJECT_STORE_PATH: /data/object_store
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1:8b}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI}
+      WORLD_OUTPUT_PATH: /data/cloud/output
     volumes:
       - vault_data:/data
+      - ${JARVIS_CLOUD_HOST_PATH:-C:/Users/kutte/JarvisCloud}:/data/cloud
+      - ./apps/api/app:/app/app:ro
+      - ./apps/api/tests:/app/apps/api/tests:ro
+      - ./libs:/app/libs:ro
     ports:
       - "8000:8000"
     depends_on:
@@ -63,13 +79,30 @@ services:
       args:
         PYTHON_VERSION: "3.11"
     environment:
-      DATABASE_URL: postgresql+psycopg://atlas:atlas@db:5432/atlas
+      DATABASE_URL: postgresql+psycopg://jarvis:jarvis@db:5432/jarvis
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
-      VAULT_WATCH_PATH: /data/inbox
+      JARVIS_MASTER_KEY: ${JARVIS_MASTER_KEY}
+      VAULT_WATCH_PATH: ${VAULT_WATCH_PATH:-}
       VAULT_OBJECT_STORE_PATH: /data/object_store
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI}
+      WORLD_OUTPUT_PATH: /data/cloud/output
+      WORLD_EMAIL_AUTOINDEX_ENABLED: ${WORLD_EMAIL_AUTOINDEX_ENABLED:-true}
+      WORLD_EMAIL_AUTOINDEX_INTERVAL: ${WORLD_EMAIL_AUTOINDEX_INTERVAL:-900}
+      WORLD_EMAIL_AUTOINDEX_LIMIT: ${WORLD_EMAIL_AUTOINDEX_LIMIT:-500}
+      WORLD_EMAIL_AUTOINDEX_MAX_LIMIT: ${WORLD_EMAIL_AUTOINDEX_MAX_LIMIT:-10000}
+      WORLD_EMAIL_AUTOINDEX_BACKFILL_STEP: ${WORLD_EMAIL_AUTOINDEX_BACKFILL_STEP:-500}
+      WORLD_EMAIL_TRIAGE_QUERY: ${WORLD_EMAIL_TRIAGE_QUERY:-in:anywhere}
+      WORLD_EMAIL_TRIAGE_LIMIT: "0"
+      ATTENTION_PROACTIVE_INTERVAL: ${ATTENTION_PROACTIVE_INTERVAL:-60}
+    command: ["sh", "-c", "pip install --no-cache-dir langid==1.1.6 && (uvicorn health_app:app --host 0.0.0.0 --port 9000 & celery -A worker.celery_app worker -B --pool=solo --concurrency=1 --loglevel=info)"]
     volumes:
       - vault_data:/data
+      - ${JARVIS_CLOUD_HOST_PATH:-C:/Users/kutte/JarvisCloud}:/data/cloud
+      - ./apps:/app/apps:ro
+      - ./libs:/app/libs:ro
     depends_on:
       - db
       - redis
@@ -103,6 +136,24 @@ services:
       API_URL: http://api:8000
       VOICE_AUTH_EMAIL: owner@example.com
       VOICE_AUTH_PASSWORD: owner
+      VOICE_TTS_PROVIDER: ${VOICE_TTS_PROVIDER:-espeak}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_TTS_MODEL: ${OPENAI_TTS_MODEL:-gpt-4o-mini-tts}
+      OPENAI_TTS_VOICE: ${OPENAI_TTS_VOICE:-marin}
+      OPENAI_TTS_SPEED: ${OPENAI_TTS_SPEED:-1.0}
+      OPENAI_TTS_INSTRUCTIONS: ${OPENAI_TTS_INSTRUCTIONS:-}
+      PIPER_MODEL_PATH: ${PIPER_MODEL_PATH:-/models/piper/model.onnx}
+      PIPER_CONFIG_PATH: ${PIPER_CONFIG_PATH:-/models/piper/model.json}
+      PIPER_BINARY: ${PIPER_BINARY:-piper}
+      PIPER_SPEAKER: ${PIPER_SPEAKER:-}
+      PIPER_LENGTH_SCALE: ${PIPER_LENGTH_SCALE:-}
+      PIPER_NOISE_SCALE: ${PIPER_NOISE_SCALE:-}
+      PIPER_NOISE_W: ${PIPER_NOISE_W:-}
+      VOICE_TEXT_ONLY_FALLBACK: ${VOICE_TEXT_ONLY_FALLBACK:-true}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./models/piper:/models/piper:ro
     ports:
       - "7000:7000"
     depends_on:
@@ -160,3 +211,6 @@ services:
 volumes:
   db_data:
   vault_data:
+
+
+

@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_events.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -57,7 +57,9 @@ def test_events_stream_replays_from_last_event_id() -> None:
             assert response.status_code == 200
             event_type = None
             for line in response.iter_lines():
-                if line.startswith(b"event:"):
-                    event_type = line.split(b":", 1)[1].strip().decode()
+                line_bytes = line.encode("utf-8") if isinstance(line, str) else line
+                if line_bytes.startswith(b"event:"):
+                    event_type = line_bytes.split(b":", 1)[1].strip().decode()
                     break
             assert event_type == "beta"
+

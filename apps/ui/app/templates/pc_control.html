@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Jarvis PC Control</title>
+    {% include "hud_style.html" %}
+  </head>
+  <body>
+    <div class="hud-shell scanline">
+      <header class="hud-header">
+        <div>
+          <h1 class="hud-title">PC Control</h1>
+          <div class="hud-subtitle">Request desktop actions for approval and execution.</div>
+        </div>
+        <nav class="hud-nav">
+          <a href="/">Overview</a>
+          <a href="/approvals">Approvals</a>
+          <a href="/desk">Desk</a>
+          <a href="/pc-control">PC Control</a>
+        </nav>
+      </header>
+
+      <section class="hud-panel">
+        {% if status == "pending_approval" or status == "plan_pending_approval" %}
+          <div class="status-pill ok">
+            Request queued for approval{% if approval_id %} (ID {{ approval_id }}){% endif %}.
+          </div>
+        {% elif status == "natural_sent" %}
+          <div class="status-pill ok">
+            Natural command sent. Jarvis decides auto vs ask based on policy.
+          </div>
+        {% elif status %}
+          <div class="status-pill warn">
+            Request status: {{ status }}
+          </div>
+        {% endif %}
+
+        <h2>Live State</h2>
+        {% if state_error %}
+          <div class="status-pill warn">{{ state_error }}</div>
+        {% elif state %}
+          <div class="hud-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 12px;">
+            <div class="hud-tile">
+              <div class="hud-tile-label">Pointer</div>
+              <div class="hud-tile-value">{{ state.pointer.x if state.pointer else "?" }}, {{ state.pointer.y if state.pointer else "?" }}</div>
+            </div>
+            <div class="hud-tile">
+              <div class="hud-tile-label">Screen</div>
+              <div class="hud-tile-value">{{ state.screen.width if state.screen else "?" }} x {{ state.screen.height if state.screen else "?" }}</div>
+            </div>
+            <div class="hud-tile">
+              <div class="hud-tile-label">Foreground Window</div>
+              <div class="hud-tile-value">{{ state.foreground_window_title or "Unknown" }}</div>
+            </div>
+          </div>
+        {% else %}
+          <p>No state available.</p>
+        {% endif %}
+        <p><a href="/pc-control">Refresh state</a></p>
+
+        <h2>Single Action</h2>
+        <form method="post" action="/pc-control/request{% if token %}?device_token={{ token }}{% endif %}" style="display: grid; gap: 12px; max-width: 760px;">
+          <label>
+            Action
+            <input
+              type="text"
+              name="action"
+              value="open_url"
+              list="pc-actions"
+              required
+            />
+          </label>
+          <datalist id="pc-actions">
+            <option value="open_url"></option>
+            <option value="move"></option>
+            <option value="click"></option>
+            <option value="type"></option>
+            <option value="hotkey"></option>
+            <option value="wait"></option>
+            <option value="launch_app"></option>
+            <option value="terminate_process"></option>
+          </datalist>
+
+          <label>
+            Params (JSON object)
+            <textarea
+              name="params_json"
+              rows="8"
+              spellcheck="false"
+              style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;"
+            >{"url":"https://example.com"}</textarea>
+          </label>
+
+          <label>
+            Summary (optional)
+            <input type="text" name="summary_md" placeholder="Open dashboard in browser" />
+          </label>
+
+          <button type="submit">Request Approval</button>
+        </form>
+
+        <h2 style="margin-top: 20px;">Plan Builder</h2>
+        <form method="post" action="/pc-control/plan/request{% if token %}?device_token={{ token }}{% endif %}" style="display: grid; gap: 12px; max-width: 760px;">
+          <label>
+            Steps (JSON array)
+            <textarea
+              name="steps_json"
+              rows="10"
+              spellcheck="false"
+              style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;"
+            >[
+  {"action":"open_url","params":{"url":"https://example.com"}},
+  {"action":"wait","params":{"ms":600}},
+  {"action":"hotkey","params":{"keys":["ctrl","l"]}}
+]</textarea>
+          </label>
+
+          <label>
+            Global preconditions (JSON object, optional)
+            <textarea
+              name="global_preconditions_json"
+              rows="6"
+              spellcheck="false"
+              style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;"
+            >{
+  "window_title_contains": "Chrome",
+  "pointer_within": {"x_min": 0, "x_max": 2000, "y_min": 0, "y_max": 1200}
+}</textarea>
+          </label>
+
+          <label>
+            Plan summary (optional)
+            <input type="text" name="summary_md" placeholder="Open dashboard and focus address bar" />
+          </label>
+
+          <label>
+            Rollback on failure
+            <select name="rollback_on_failure">
+              <option value="true" selected>true</option>
+              <option value="false">false</option>
+            </select>
+          </label>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="submit">Request Plan Approval</button>
+            <button type="submit" formaction="/pc-control/plan/simulate{% if token %}?device_token={{ token }}{% endif %}">Simulate Plan (Dry Run)</button>
+          </div>
+        </form>
+
+        <h2 style="margin-top: 20px;">Natural Command Chips</h2>
+        <p>Use natural language; Jarvis infers intent and asks if uncertain.</p>
+        <div class="hud-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; max-width: 960px;">
+          <form method="post" action="/pc-control/natural{% if token %}?device_token={{ token }}{% endif %}">
+            <input type="hidden" name="command" value="Open Spotify" />
+            <button type="submit">Open Spotify</button>
+          </form>
+          <form method="post" action="/pc-control/natural{% if token %}?device_token={{ token }}{% endif %}">
+            <input type="hidden" name="command" value="Close Spotify" />
+            <button type="submit">Close Spotify</button>
+          </form>
+          <form method="post" action="/pc-control/natural{% if token %}?device_token={{ token }}{% endif %}">
+            <input type="hidden" name="command" value="switch window" />
+            <button type="submit">Switch Window</button>
+          </form>
+          <form method="post" action="/pc-control/natural{% if token %}?device_token={{ token }}{% endif %}">
+            <input type="hidden" name="command" value="Search quarterly OKR template" />
+            <button type="submit">Search Web</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

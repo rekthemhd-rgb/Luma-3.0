@@ -1,8 +1,12 @@
 import os
 from pathlib import Path
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+TEST_DB_PATH = os.path.abspath("./test_research.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_research.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 
 from fastapi.testclient import TestClient
 
@@ -52,3 +56,4 @@ def test_research_report_with_citations():
         assert "# Citations" in data["summary_md"]
         assert data["sources_json"]
     app.dependency_overrides.clear()
+

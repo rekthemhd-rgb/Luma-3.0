@@ -29,7 +29,7 @@ class RedisEventBus:
     ) -> None:
         self._redis = redis_client
         self._redis_url = redis_url
-        self._stream_key = stream_key or os.getenv("EVENTS_STREAM_KEY", "atlas:events")
+        self._stream_key = stream_key or os.getenv("EVENTS_STREAM_KEY", "jarvis:events")
         maxlen_env = os.getenv("EVENTS_STREAM_MAXLEN")
         self._maxlen = maxlen if maxlen is not None else (int(maxlen_env) if maxlen_env else 1000)
         approx_env = os.getenv("EVENTS_STREAM_TRIM_APPROX", "true").lower()
@@ -139,6 +139,11 @@ class InMemoryRedisStream:
             self._next_id += 1
         else:
             entry_id = id
+            try:
+                ms_part = int(entry_id.split("-", 1)[0])
+                self._next_id = max(self._next_id, ms_part + 1)
+            except (ValueError, IndexError):
+                pass
         stream = self._streams.setdefault(key, [])
         stream.append((entry_id, fields))
         if maxlen is not None and len(stream) > maxlen:
@@ -182,3 +187,4 @@ def _stream_id_gt(left: str, right: str) -> bool:
     left_ms, left_seq = (int(part) for part in left.split("-"))
     right_ms, right_seq = (int(part) for part in right.split("-"))
     return (left_ms, left_seq) > (right_ms, right_seq)
+

@@ -18,7 +18,7 @@ from sseclient import SSEClient
 import tkinter as tk
 
 
-CONFIG_PATH = Path.home() / ".atlas_desk.json"
+CONFIG_PATH = Path.home() / ".jarvis_desk.json"
 
 
 @dataclass
@@ -54,14 +54,14 @@ class Config:
         )
 
 
-class AtlasDesk:
+class JarvisDesk:
     def __init__(self, config: Config) -> None:
         self.config = config
         self.recognizer = sr.Recognizer()
         self.events_queue: queue.Queue[str] = queue.Queue()
         self.events_thread_started = False
         self.root = tk.Tk()
-        self.root.title("Atlas Desk")
+        self.root.title("Jarvis Desk")
         self.root.attributes("-topmost", True)
         self.root.geometry("420x520")
 
@@ -113,8 +113,8 @@ class AtlasDesk:
             self.response_var.set("Missing pairing code.")
             return
         pairing_token = raw_value
-        if raw_value.startswith("atlas-pair:"):
-            pairing_token = raw_value.removeprefix("atlas-pair:").strip()
+        if raw_value.startswith("jarvis-pair:"):
+            pairing_token = raw_value.removeprefix("jarvis-pair:").strip()
         res = requests.post(
             f"{self.config.api_url}/devices/pair/complete",
             json={"pairing_token": pairing_token},
@@ -196,7 +196,7 @@ class AtlasDesk:
         fs = 16000
         recording = sd.rec(int(duration * fs), samplerate=fs, channels=1)
         sd.wait()
-        file_path = Path("atlas_recording.wav")
+        file_path = Path("jarvis_recording.wav")
         sf.write(file_path, recording, fs)
         with sr.AudioFile(str(file_path)) as source:
             audio_data = self.recognizer.record(source)
@@ -217,7 +217,7 @@ class AtlasDesk:
             self.response_var.set("Missing device token.")
             return None
         payloads = [
-            {"type": "WAKE", "text": "Atlas"},
+            {"type": "WAKE", "text": "Jarvis"},
             {"type": "COMMAND", "text": text, "is_final": True},
         ]
 
@@ -272,9 +272,10 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     config = Config.load(args.api_url, args.voice_url)
-    app = AtlasDesk(config)
+    app = JarvisDesk(config)
     app.run()
 
 
 if __name__ == "__main__":
     main()
+

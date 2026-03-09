@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from libs.core import models
+from libs.core import autonomy, models
 from libs.core.attention_engine import AttentionEngine
 from libs.core.world import WorldStateAggregator
 
@@ -50,6 +50,16 @@ def run_once(
         policy = _get_or_create_notification_policy(session, user.id)
         truth_pref = _get_or_create_truth_preference(session, user.id, "attention")
         decisions = engine.evaluate(snapshot, work_style, truth_pref, policy)
+        autonomy_settings = autonomy.get_autonomy_settings(session)
+        if autonomy.should_reduce_interrupts(autonomy_settings, datetime.utcnow()):
+            decisions = [
+                decision
+                for decision in decisions
+                if decision.urgency_score >= 80
+                or decision.decision_type == models.AttentionDecisionType.ESCALATE
+            ]
+            if not decisions:
+                decisions = [engine._silent("quiet_hours")]  # noqa: SLF001
         for decision in decisions:
             if decision.decision_type == models.AttentionDecisionType.SILENT:
                 continue

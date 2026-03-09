@@ -1,7 +1,25 @@
 <h2>Tasks</h2>
+<style>
+  .policy-badge {
+    display: inline-block;
+    margin-left: 0.5rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: #ffe9b5;
+    color: #6b4e00;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .task-row { margin-bottom: 0.4rem; }
+</style>
 <ul>
   {% for task in tasks %}
-  <li><strong>{{ task.name }}</strong> - {{ task.description or "" }}</li>
+  {% set report = (task.report_md or "") %}
+  {% set policy_enforced = ("# Policy" in report) %}
+  <li class="task-row">
+    <strong>{{ task.name }}</strong> - {{ task.description or "" }}
+    {% if policy_enforced %}<span class="policy-badge">Policy Enforced</span>{% endif %}
+  </li>
   {% else %}
   <li>No tasks yet.</li>
   {% endfor %}

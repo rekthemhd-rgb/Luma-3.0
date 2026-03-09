@@ -7,7 +7,7 @@ The desk camera service (`apps/deskcam`) streams frames from a fixed USB/IP desk
 The desk camera uses a device token with the `vision:write` scope.
 
 1. Authenticate as an owner.
-2. Ensure `ATLAS_MASTER_KEY` is set (required for encrypted device tokens).
+2. Ensure `JARVIS_MASTER_KEY` is set (required for encrypted device tokens).
 3. Register the device:
 
 ```bash
@@ -36,10 +36,11 @@ By default, raw frames are not stored. Only approved snapshots are persisted via
 
 Once the desk camera is streaming observations, these commands use the latest desk observation:
 
-- `Atlas, was liegt auf dem Tisch?`
-- `Atlas, lies den Text auf dem Blatt.`
-- `Atlas, finde die Schraube.` / `Atlas, finde das Teil.`
+- `Jarvis, was liegt auf dem Tisch?`
+- `Jarvis, lies den Text auf dem Blatt.`
+- `Jarvis, finde die Schraube.` / `Jarvis, finde das Teil.`
 
 To request a stored snapshot (approval required):
 
-- `Atlas, speichere einen Schnappschuss.`
+- `Jarvis, speichere einen Schnappschuss.`
+

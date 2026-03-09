@@ -13,7 +13,7 @@ API_URL = os.getenv("API_URL", "http://api:8000")
 DEVICE_TOKEN = os.getenv("DEVICE_TOKEN")
 SAMPLE_INTERVAL_SECONDS = float(os.getenv("VISION_SAMPLE_INTERVAL", "0.5"))
 
-app = FastAPI(title="Atlas Vision Service")
+app = FastAPI(title="Jarvis Vision Service")
 
 
 @app.get("/healthz")
@@ -122,3 +122,4 @@ async def camera_stream(websocket: WebSocket):
                 )
     except WebSocketDisconnect:
         return
+

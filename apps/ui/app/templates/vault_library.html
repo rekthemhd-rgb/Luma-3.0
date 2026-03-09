@@ -12,14 +12,54 @@
   </head>
   <body>
     <header>
-      <h1>Atlas Knowledge Vault - Library</h1>
+      <h1>Jarvis Knowledge Vault - Library</h1>
       <nav>
         <a href="/">Home</a>
         <a href="/vault/inbox">Inbox</a>
         <a href="/vault/folders">Folders</a>
       </nav>
     </header>
-    <table>
+
+    <section>
+      <h2>Search Vault</h2>
+      <form method="get" action="/vault/library">
+        <input type="text" name="q" value="{{ query or '' }}" placeholder="Search..." />
+        <select name="type">
+          <option value="all" {% if search_type == 'all' %}selected{% endif %}>All</option>
+          <option value="document" {% if search_type == 'document' %}selected{% endif %}>Documents</option>
+          <option value="image" {% if search_type == 'image' %}selected{% endif %}>Images</option>
+          <option value="video" {% if search_type == 'video' %}selected{% endif %}>Videos</option>
+        </select>
+        <button type="submit">Search</button>
+      </form>
+      {% if query %}
+        <h3>Results</h3>
+        <ul>
+          {% for result in results %}
+            <li>
+              Asset {{ result.asset_id }}: {{ result.snippet }}
+            </li>
+          {% else %}
+            <li>No results.</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+
+    
+    <section>
+      <h2>Export Assets</h2>
+      <form method="post" action="/vault/export">
+        <input type="text" name="asset_ids" placeholder="1,2,3" required />
+        <input type="text" name="target_path" placeholder="/export" required />
+        <select name="mode">
+          <option value="copy">Copy</option>
+          <option value="move">Move</option>
+        </select>
+        <button type="submit">Export</button>
+      </form>
+    </section>
+<table>
       <thead>
         <tr>
           <th>ID</th>
@@ -49,3 +89,4 @@
     </table>
   </body>
 </html>
+

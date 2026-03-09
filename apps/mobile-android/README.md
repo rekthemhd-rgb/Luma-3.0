@@ -1,6 +1,6 @@
-# Atlas Remote (Android)
+# Jarvis Remote (Android)
 
-Atlas Remote is a voice-first Android client for Atlas with device token pairing, push-to-talk speech input, approvals, and HUD cards.
+Jarvis Remote is a voice-first Android client for Jarvis with device token pairing, push-to-talk speech input, approvals, and HUD cards.
 
 ## Build
 
@@ -11,7 +11,7 @@ cd apps/mobile-android
 
 ## Configure
 
-1. Start the Atlas stack:
+1. Start the Jarvis stack:
 
 ```bash
 docker compose up -d
@@ -23,7 +23,7 @@ docker compose up -d
 
 ## Minimal E2E
 
-1. Use **Push to Talk** → speak a command (e.g., “Atlas, schedule a meeting tomorrow”).  
+1. Use **Push to Talk** → speak a command (e.g., “Jarvis, schedule a meeting tomorrow”).  
 2. Tap **Send** to dispatch the command. The app speaks the response (or “Command sent”).
 3. Open **HUD** tab → refresh approvals → approve/reject an action.
 
@@ -31,3 +31,4 @@ docker compose up -d
 
 - Device token is stored in Android Keystore via EncryptedSharedPreferences.
 - Approvals can be approved using device token scopes (`approvals:write`) or owner JWT.
+

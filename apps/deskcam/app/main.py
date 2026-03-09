@@ -17,7 +17,7 @@ import websockets
 from .pointer import Calibration, PointerConfig, PointerState, PointerTracker, load_calibration, save_calibration
 from fastapi import FastAPI, HTTPException, status
 
-logger = logging.getLogger("atlas.deskcam")
+logger = logging.getLogger("jarvis.deskcam")
 logging.basicConfig(level=os.getenv("DESKCAM_LOG_LEVEL", "INFO"))
 
 
@@ -348,7 +348,7 @@ class DeskCamService:
 
 config = DeskCamConfig.from_env()
 service = DeskCamService(config)
-app = FastAPI(title="Atlas Desk Camera Service")
+app = FastAPI(title="Jarvis Desk Camera Service")
 
 
 def _service_state() -> dict[str, Any]:
@@ -448,3 +448,4 @@ def update_pointer_calibration(payload: dict[str, float]) -> dict[str, Any]:
     )
     updated = service.update_calibration(calibration)
     return {"enabled": True, **updated.to_dict()}
+

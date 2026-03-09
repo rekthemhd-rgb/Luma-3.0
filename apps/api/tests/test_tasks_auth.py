@@ -1,7 +1,7 @@
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_tasks_auth.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
 os.environ.setdefault("RATE_LIMIT_BACKEND", "memory")
 
 from fastapi.testclient import TestClient
@@ -42,3 +42,4 @@ def test_tasks_require_owner_or_operator() -> None:
 
     response = client.get("/tasks", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
+

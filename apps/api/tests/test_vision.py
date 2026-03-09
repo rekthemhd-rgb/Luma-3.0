@@ -4,8 +4,8 @@ from datetime import datetime, timedelta
 from tempfile import TemporaryDirectory
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_vision.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
-os.environ.setdefault("ATLAS_MASTER_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_MASTER_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 
 from fastapi.testclient import TestClient
 
@@ -151,7 +151,7 @@ def test_vision_discard_command_purges_observations():
     discard = client.post(
         "/assistant/command",
         headers=headers,
-        json={"text": "Atlas, alles verwerfen", "channel": "voice", "push_to_talk": True},
+        json={"text": "Jarvis, alles verwerfen", "channel": "voice", "push_to_talk": True},
     )
     assert discard.status_code == 200
     with get_session() as session:
@@ -212,3 +212,4 @@ def test_vision_retention_purge_removes_expired_data():
             os.environ.pop("VAULT_OBJECT_STORE_PATH", None)
         else:
             os.environ["VAULT_OBJECT_STORE_PATH"] = previous_store
+

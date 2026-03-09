@@ -1,0 +1,31 @@
+body {
+  background: #030712;
+  color: #fff;
+  font-family: sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  margin: 0;
+}
+#hud {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  background: rgba(0,0,0,0.7);
+  padding: 1rem;
+  border-radius: 8px;
+}
+.hidden { display: none; }
+
+button.btn {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.5rem 1rem;
+  background: #4338CA;
+  border: none;
+  color: #fff;
+  border-radius: 4px;
+}

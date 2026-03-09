@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from libs.core import models
+from libs.core import autonomy, models
 from libs.core.schemas import TaskCreate, TaskRead, TaskRunRead
 
 from ..celery_app import celery_app
@@ -40,7 +40,6 @@ def create_task(
 def get_task(
     task_id: int,
     session: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
 ):
     task = session.get(models.Task, task_id)
     if not task:
@@ -69,12 +68,24 @@ def update_task(
 def delete_task(
     task_id: int,
     session: Session = Depends(get_db),
-    _: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
+    user: models.User = Depends(require_roles(models.UserRole.OWNER, models.UserRole.OPERATOR)),
     __: None = Depends(enforce_kill_switch),
 ):
     task = session.get(models.Task, task_id)
     if not task:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+    approval = autonomy.ensure_approved_or_request(
+        session,
+        user.id,
+        "delete_data",
+        {"kind": "task", "task_id": task_id},
+        summary_md=f"Delete task {task_id}",
+    )
+    if approval:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"approval_id": approval.id, "message": "Approval required to delete task"},
+        )
     session.delete(task)
     return None
 
@@ -92,7 +103,7 @@ def run_task(
     run = models.TaskRun(task_id=task.id, status=models.TaskStatus.PENDING)
     session.add(run)
     session.flush()
-    if os.getenv("ATLAS_DISABLE_CELERY", "false").lower() != "true":
+    if os.getenv("JARVIS_DISABLE_CELERY", "false").lower() != "true":
         celery_app.send_task("worker.execute_plan", args=[task.id])
     return run
 
@@ -121,3 +132,4 @@ def cancel_task(
     task.report_md = "# Summary\nCancelled\n\n# Actions\n- Cancel task\n\n# Results\n- Task run cancelled\n\n# Recommendations\nReview task inputs before retrying."
     session.add(task)
     return {"status": "cancelled"}
+

@@ -45,6 +45,33 @@ def request_action_intent(
     step_index: int | None = None,
     expires_at: datetime | None = None,
 ) -> models.ApprovalRequest:
+    payload_hash = _payload_hash(payload)
+    now = datetime.utcnow()
+    task_filters = [models.ApprovalRequest.task_id == task_id]
+    if task_id is None:
+        task_filters = [models.ApprovalRequest.task_id.is_(None)]
+    step_filters = [models.ApprovalRequest.step_index == step_index]
+    if step_index is None:
+        step_filters = [models.ApprovalRequest.step_index.is_(None)]
+    existing = (
+        session.query(models.ApprovalRequest)
+        .join(models.ActionIntent, models.ApprovalRequest.action_intent_id == models.ActionIntent.id)
+        .filter(
+            models.ApprovalRequest.user_id == user_id,
+            models.ApprovalRequest.action_type == action_type,
+            models.ApprovalRequest.status == models.ApprovalStatus.PENDING,
+            models.ActionIntent.payload_hash == payload_hash,
+            models.ActionIntent.status == models.ActionIntentStatus.PENDING,
+            models.ApprovalRequest.expires_at > now,
+            *task_filters,
+            *step_filters,
+        )
+        .order_by(models.ApprovalRequest.created_at.desc())
+        .first()
+    )
+    if existing:
+        return existing
+
     intent = create_action_intent(session, user_id, action_type, payload)
     request = models.ApprovalRequest(
         user_id=user_id,
@@ -111,3 +138,16 @@ def require_action_intent_for_approval(
     if intent.status != required_status:
         raise PermissionError("Action intent not approved")
     return intent
+
+
+def read_action_intent_payload(
+    session,
+    request: models.ApprovalRequest,
+) -> dict[str, Any]:
+    if not request.action_intent_id:
+        raise PermissionError("Approval request missing action intent")
+    intent = session.get(models.ActionIntent, request.action_intent_id)
+    if not intent:
+        raise PermissionError("Action intent not found")
+    payload_json = vault.read_secret(intent.payload_enc)
+    return json.loads(payload_json)

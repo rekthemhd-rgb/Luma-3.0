@@ -21,11 +21,17 @@ def upgrade() -> None:
     op.drop_column("memory_items", "value")
 
     op.add_column("memory_items", sa.Column("user_id", sa.Integer(), nullable=True))
+    op.execute(
+        "DO $$ BEGIN "
+        "CREATE TYPE memorytype AS ENUM ('semantic','episodic'); "
+        "EXCEPTION WHEN duplicate_object THEN NULL; "
+        "END $$;"
+    )
     op.add_column(
         "memory_items",
         sa.Column(
             "type",
-            sa.Enum("semantic", "episodic", name="memorytype"),
+            postgresql.ENUM("semantic", "episodic", name="memorytype", create_type=False),
             nullable=False,
             server_default="semantic",
         ),
@@ -64,4 +70,4 @@ def downgrade() -> None:
     op.add_column("memory_items", sa.Column("key", sa.String(length=255), nullable=False))
     op.add_column("memory_items", sa.Column("value", sa.Text(), nullable=False))
     op.create_index("ix_memory_items_key", "memory_items", ["key"], unique=True)
-    sa.Enum(name="memorytype").drop(op.get_bind(), checkfirst=False)
+    postgresql.ENUM(name="memorytype").drop(op.get_bind(), checkfirst=True)

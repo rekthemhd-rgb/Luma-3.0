@@ -7,6 +7,7 @@ Create Date: 2025-02-14 00:00:01.000000
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 revision = "0052_wakeword_windows"
@@ -15,7 +16,14 @@ branch_labels = None
 depends_on = None
 
 
-wakeword_status_enum = sa.Enum("open", "command", "canceled", "missed", name="wakewordwindowstatus")
+wakeword_status_enum = postgresql.ENUM(
+    "open",
+    "command",
+    "canceled",
+    "missed",
+    name="wakewordwindowstatus",
+    create_type=False,
+)
 
 
 def upgrade() -> None:

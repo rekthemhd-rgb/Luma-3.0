@@ -13,6 +13,8 @@ class EmailMessage:
     from_email: str
     to: list[str]
     received_at: str
+    headers: dict[str, str] | None = None
+    label_ids: list[str] | None = None
 
 
 @dataclass
@@ -36,4 +38,13 @@ class EmailTool(Protocol):
         ...
 
     def send_draft(self, draft_id: str) -> None:
+        ...
+
+    def archive_message(self, message_id: str) -> None:
+        ...
+
+    def trash_message(self, message_id: str) -> None:
+        ...
+
+    def mark_read(self, message_id: str) -> None:
         ...

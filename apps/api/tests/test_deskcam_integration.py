@@ -7,8 +7,8 @@ if os.path.exists(TEST_DB_PATH):
     os.remove(TEST_DB_PATH)
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_deskcam.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
-os.environ.setdefault("ATLAS_MASTER_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_MASTER_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 
 from fastapi.testclient import TestClient
 
@@ -55,7 +55,7 @@ def test_deskcam_device_session_and_snapshot_flow() -> None:
             "/assistant/command",
             headers=headers,
             json={
-                "text": "Atlas, speichere einen Schnappschuss",
+                "text": "Jarvis, speichere einen Schnappschuss",
                 "channel": "voice",
                 "push_to_talk": True,
             },
@@ -87,3 +87,4 @@ def test_deskcam_device_session_and_snapshot_flow() -> None:
             approval_record = session.get(models.ApprovalRequest, approval_id)
             assert approval_record is not None
             assert approval_record.action_payload_json.get("snapshot_id") == snapshot.id
+

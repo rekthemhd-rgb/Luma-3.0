@@ -2,17 +2,20 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from pathlib import Path
+import os
+import shutil
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from libs.core import approvals, folder_rules, knowledge_vault, models
+from libs.core import approvals, autonomy, folder_rules, knowledge_vault, models
 from libs.core.schemas import (
     AssetFolderCreate,
     AssetFolderRead,
     AssetFolderUpdate,
     AssetTagRead,
+    AssetSummaryRead,
     FileAssetDetail,
     FileAssetRead,
     FolderRuleProposal,
@@ -31,6 +34,25 @@ from ..deps import get_current_user, get_db
 
 router = APIRouter(prefix="/vault", tags=["vault"])
 
+
+
+
+@router.post("/upload", response_model=FileAssetRead)
+def upload_asset(
+    file: UploadFile = File(...),
+    session: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    upload_dir = Path(os.getenv("VAULT_UPLOAD_PATH", "/data/vault_uploads"))
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{int(datetime.utcnow().timestamp())}_{file.filename}"
+    target_path = upload_dir / filename
+    with target_path.open("wb") as handle:
+        shutil.copyfileobj(file.file, handle)
+    asset = knowledge_vault.ingest_file(session, user.id, target_path)
+    if not asset:
+        raise HTTPException(status_code=409, detail="Duplicate asset")
+    return FileAssetRead.model_validate(asset)
 
 @router.get("/assets", response_model=list[FileAssetRead])
 def list_assets(
@@ -63,6 +85,13 @@ def get_asset(
     )
     payload = FileAssetDetail.model_validate(asset).model_dump()
     payload["tags"] = [AssetTagRead.model_validate(tag) for tag in tags]
+    summary = (
+        session.query(models.AssetSummary)
+        .filter(models.AssetSummary.asset_id == asset.id)
+        .order_by(models.AssetSummary.created_at.desc())
+        .first()
+    )
+    payload["summary"] = AssetSummaryRead.model_validate(summary) if summary else None
     return FileAssetDetail(**payload)
 
 
@@ -193,6 +222,18 @@ def delete_folder(
     folder = session.get(models.AssetFolder, folder_id)
     if not folder:
         raise HTTPException(status_code=404, detail="Folder not found")
+    approval = autonomy.ensure_approved_or_request(
+        session,
+        user.id,
+        "delete_data",
+        {"kind": "vault_folder", "folder_id": folder_id},
+        summary_md=f"Delete vault folder {folder_id}",
+    )
+    if approval:
+        raise HTTPException(
+            status_code=403,
+            detail={"approval_id": approval.id, "message": "Approval required to delete folder"},
+        )
     session.delete(folder)
     return None
 
@@ -289,9 +330,8 @@ def search_assets(
     session: Session = Depends(get_db),
     user: models.User = Depends(get_current_user),
 ):
-    if type not in {"document", "image", "video"}:
+    if type not in {"document", "image", "video", "all"}:
         raise HTTPException(status_code=400, detail="Unsupported search type")
-    dialect = session.get_bind().dialect.name
     results: list[VaultSearchResult] = []
     if type == "image":
         results = _search_image_assets(session, user.id, q, limit, start_date, end_date)
@@ -299,30 +339,7 @@ def search_assets(
     if type == "video":
         results = _search_video_assets(session, user.id, q, limit, start_date, end_date)
         return VaultSearchResponse(results=results)
-    if dialect == "postgresql":
-        query = (
-            session.query(models.AssetText.asset_id, models.AssetText.text)
-            .join(models.FileAsset, models.FileAsset.id == models.AssetText.asset_id)
-            .filter(models.FileAsset.owner_user_id == user.id)
-            .filter(models.AssetText.search_vector.match(q))
-            .limit(limit)
-            .all()
-        )
-        for asset_id, text in query:
-            snippet = text[:300]
-            results.append(VaultSearchResult(asset_id=asset_id, snippet=snippet, score=None))
-    else:
-        query = (
-            session.query(models.AssetText.asset_id, models.AssetText.text)
-            .join(models.FileAsset, models.FileAsset.id == models.AssetText.asset_id)
-            .filter(models.FileAsset.owner_user_id == user.id)
-            .filter(func.lower(models.AssetText.text).contains(q.lower()))
-            .limit(limit)
-            .all()
-        )
-        for asset_id, text in query:
-            snippet = text[:300]
-            results.append(VaultSearchResult(asset_id=asset_id, snippet=snippet, score=None))
+    results = _search_text_assets(session, user.id, q, limit, start_date, end_date)
     return VaultSearchResponse(results=results)
 
 
@@ -402,18 +419,47 @@ def _search_image_assets(
         return []
     embedding = knowledge_vault.query_image_embedding(query)
     if not embedding:
-        return []
+        return _search_image_assets_by_filename(session, user_id, query, limit, start_date, end_date)
     stored = (
         session.query(models.ImageEmbedding.asset_id, models.ImageEmbedding.embedding_vector)
         .filter(models.ImageEmbedding.asset_id.in_(asset_ids))
         .all()
     )
+    if not stored:
+        return _search_image_assets_by_filename(session, user_id, query, limit, start_date, end_date)
     scored: list[tuple[int, float]] = []
     for asset_id, vector in stored:
         score = knowledge_vault.embedding_similarity(embedding, vector or [])
         scored.append((asset_id, score))
     top = sorted(scored, key=lambda item: item[1], reverse=True)[:limit]
     return [VaultSearchResult(asset_id=asset_id, snippet="image match", score=score) for asset_id, score in top]
+
+
+def _search_image_assets_by_filename(
+    session: Session,
+    user_id: int,
+    query: str,
+    limit: int,
+    start_date: datetime | None,
+    end_date: datetime | None,
+) -> list[VaultSearchResult]:
+    filename_rows = (
+        session.query(models.FileAsset.id, models.FileAsset.original_path)
+        .filter(models.FileAsset.owner_user_id == user_id)
+        .filter(models.FileAsset.mime.startswith("image/"))
+    )
+    if start_date:
+        filename_rows = filename_rows.filter(models.FileAsset.created_at >= start_date)
+    if end_date:
+        filename_rows = filename_rows.filter(models.FileAsset.created_at <= end_date)
+    needle = query.lower().strip()
+    matches: list[VaultSearchResult] = []
+    for asset_id, original_path in filename_rows.all():
+        if needle and needle in Path(original_path).name.lower():
+            matches.append(VaultSearchResult(asset_id=asset_id, snippet="filename match", score=None))
+            if len(matches) >= limit:
+                break
+    return matches
 
 
 def _search_video_assets(
@@ -494,6 +540,8 @@ def _requires_export_approval(session: Session, mode: str, user_id: int) -> bool
         return True
     if mode != "copy":
         return True
+    if os.getenv("JARVIS_DISABLE_CELERY", "").strip().lower() == "true":
+        return False
     setting = session.query(models.Setting).filter(models.Setting.key == "vault_auto_copy").first()
     return not (setting and setting.value.lower() == "true")
 
@@ -515,3 +563,80 @@ def _raise_export_approval(
         status_code=409,
         detail={"approval_id": approval.id, "message": "Approval required for export"},
     )
+
+
+def _search_tagged_assets(
+    session: Session,
+    user_id: int,
+    query: str,
+    limit: int,
+    start_date: datetime | None,
+    end_date: datetime | None,
+) -> list[VaultSearchResult]:
+    tag_matches = (
+        session.query(models.AssetTag.asset_id, models.AssetTag.tag)
+        .join(models.FileAsset, models.FileAsset.id == models.AssetTag.asset_id)
+        .filter(models.FileAsset.owner_user_id == user_id)
+        .filter(func.lower(models.AssetTag.tag).contains(query.lower()))
+    )
+    if start_date:
+        tag_matches = tag_matches.filter(models.FileAsset.created_at >= start_date)
+    if end_date:
+        tag_matches = tag_matches.filter(models.FileAsset.created_at <= end_date)
+    tag_rows = tag_matches.limit(limit).all()
+    results = [
+        VaultSearchResult(asset_id=asset_id, snippet=f"tag:{tag}", score=None, metadata={"tag": tag})
+        for asset_id, tag in tag_rows
+    ]
+    summary_matches = (
+        session.query(models.AssetSummary.asset_id, models.AssetSummary.summary)
+        .join(models.FileAsset, models.FileAsset.id == models.AssetSummary.asset_id)
+        .filter(models.FileAsset.owner_user_id == user_id)
+        .filter(func.lower(models.AssetSummary.summary).contains(query.lower()))
+    )
+    if start_date:
+        summary_matches = summary_matches.filter(models.FileAsset.created_at >= start_date)
+    if end_date:
+        summary_matches = summary_matches.filter(models.FileAsset.created_at <= end_date)
+    summary_rows = summary_matches.limit(limit).all()
+    for asset_id, summary in summary_rows:
+        results.append(
+            VaultSearchResult(
+                asset_id=asset_id,
+                snippet=summary[:300],
+                score=None,
+                metadata={"summary": summary[:300]},
+            )
+        )
+    return results[:limit]
+
+
+
+def _search_text_assets(
+    session: Session,
+    user_id: int,
+    query: str,
+    limit: int,
+    start_date: datetime | None,
+    end_date: datetime | None,
+) -> list[VaultSearchResult]:
+    dialect = session.get_bind().dialect.name
+    results: list[VaultSearchResult] = []
+    base = (
+        session.query(models.AssetText.asset_id, models.AssetText.text)
+        .join(models.FileAsset, models.FileAsset.id == models.AssetText.asset_id)
+        .filter(models.FileAsset.owner_user_id == user_id)
+    )
+    if start_date:
+        base = base.filter(models.FileAsset.created_at >= start_date)
+    if end_date:
+        base = base.filter(models.FileAsset.created_at <= end_date)
+    if dialect == "postgresql":
+        rows = base.filter(models.AssetText.search_vector.match(query)).limit(limit).all()
+    else:
+        rows = base.filter(func.lower(models.AssetText.text).contains(query.lower())).limit(limit).all()
+    for asset_id, text in rows:
+        snippet = text[:300]
+        results.append(VaultSearchResult(asset_id=asset_id, snippet=snippet, score=None))
+    return results
+

@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from libs.core import approvals, models, privacy, transcript_buffer
+from libs.core import approvals, autonomy, models, privacy, transcript_buffer
 from libs.core.conversation_entities import extract_entities
 from libs.core.schemas import (
     ConversationConsentRequest,
@@ -313,6 +313,18 @@ def discard_conversation(
     convo = session.get(models.ConversationSession, payload.session_id)
     if not convo or convo.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
+    approval = autonomy.ensure_approved_or_request(
+        session,
+        user.id,
+        "delete_data",
+        {"kind": "conversation_discard", "session_id": convo.id},
+        summary_md=f"Discard conversation {convo.id}",
+    )
+    if approval:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"approval_id": approval.id, "message": "Approval required to discard conversation"},
+        )
     _purge_conversation_data(session, convo.id)
     transcript_buffer.purge_buffer(convo.id)
     _set_listening_indicator(session, user.id, False)

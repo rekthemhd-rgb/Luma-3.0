@@ -132,8 +132,11 @@ def _meeting_in_progress(now: datetime, events: list[dict]) -> bool:
     for event in events:
         start = _parse_datetime(event.get("start"))
         end = _parse_datetime(event.get("end"))
-        if start and end and start <= now <= end:
-            return True
+        if start and end:
+            now_norm, start_norm = _normalize_dt_pair(now, start)
+            now_norm, end_norm = _normalize_dt_pair(now_norm, end)
+            if start_norm <= now_norm <= end_norm:
+                return True
     return False
 
 
@@ -166,4 +169,13 @@ def _minutes_until_start(events: list[dict]) -> int:
     start = _parse_datetime(event.get("start"))
     if not start:
         return 999
+    now, start = _normalize_dt_pair(now, start)
     return int((start - now).total_seconds() / 60)
+
+
+def _normalize_dt_pair(now: datetime, other: datetime) -> tuple[datetime, datetime]:
+    if other.tzinfo and now.tzinfo is None:
+        now = now.replace(tzinfo=other.tzinfo)
+    elif now.tzinfo and other.tzinfo is None:
+        other = other.replace(tzinfo=now.tzinfo)
+    return now, other

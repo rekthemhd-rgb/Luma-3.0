@@ -9,11 +9,12 @@ import os
 
 from libs.core import models
 from libs.core.database import Base, engine, get_session
-from libs.core.security import decode_token
 
 from .rate_limit import rate_limit_middleware
 from .routers import (
     admin_sql,
+    auth,
+    autonomy,
     audit_logs,
     approvals,
     attention,
@@ -23,7 +24,7 @@ from .routers import (
     assistant_command,
     assistant_query,
     assistant_voice,
-    auth,
+    stt,
     calendar,
     calls,
     capture,
@@ -36,11 +37,13 @@ from .routers import (
     devmode,
     devops,
     devices,
+    pairing,
     diagnostics,
     improvements,
     email,
     events,
     followups,
+    files,
     research,
     goals,
     hud,
@@ -49,7 +52,9 @@ from .routers import (
     learning,
     location,
     mobility,
+    pc_control,
     planning,
+    profile,
     nav,
     privacy,
     smarthome,
@@ -75,15 +80,17 @@ from .routers import (
     user_model,
     world,
     work_style,
+    whoami,
 )
+
 from .routers.auth import ensure_default_owner
 
-app = FastAPI(title="Atlas API")
-logger = logging.getLogger("atlas")
+app = FastAPI(title="Jarvis API")
+logger = logging.getLogger("jarvis")
 logging.basicConfig(level=logging.INFO)
 
 cors_origins = [origin.strip() for origin in os.getenv("CORS_ALLOW_ORIGINS", "*").split(",") if origin.strip()]
-app_env = os.getenv("ATLAS_ENV", "development").lower()
+app_env = os.getenv("JARVIS_ENV", "development").lower()
 if app_env == "production":
     if not cors_origins or "*" in cors_origins:
         raise RuntimeError("CORS_ALLOW_ORIGINS must be explicit (no '*') in production")
@@ -99,7 +106,10 @@ app.add_middleware(
 
 @app.on_event("startup")
 def startup() -> None:
-    Base.metadata.create_all(bind=engine)
+    database_url = os.getenv("DATABASE_URL", "").lower()
+    bootstrap_schema = os.getenv("JARVIS_BOOTSTRAP_SCHEMA", "false").lower() in {"1", "true", "yes", "on"}
+    if bootstrap_schema or database_url.startswith("sqlite"):
+        Base.metadata.create_all(bind=engine)
     with get_session() as session:
         ensure_default_owner(session)
         if not session.query(models.Setting).filter(models.Setting.key == "kill_switch").first():
@@ -123,16 +133,6 @@ async def audit_middleware(request: Request, call_next):
     response.headers["x-correlation-id"] = correlation_id
     with get_session() as session:
         actor_id = None
-        auth_header = request.headers.get("authorization")
-        if auth_header and auth_header.lower().startswith("bearer "):
-            token = auth_header.split(" ", 1)[1]
-            try:
-                payload = decode_token(token)
-                user = session.query(models.User).filter(models.User.email == payload.get("sub")).first()
-                if user:
-                    actor_id = user.id
-            except ValueError:
-                actor_id = None
         log = models.AuditLog(
             actor_id=actor_id,
             action=request.url.path,
@@ -172,9 +172,10 @@ def readyz() -> dict:
     return {"status": "ready"}
 
 
-app.include_router(auth.router)
 app.include_router(admin_sql.router)
+app.include_router(auth.router)
 app.include_router(approvals.router)
+app.include_router(autonomy.router)
 app.include_router(attention.router)
 app.include_router(coach.router)
 app.include_router(alexa.router)
@@ -183,6 +184,7 @@ app.include_router(assistant_command.router)
 app.include_router(assistant_command.device_router)
 app.include_router(assistant_query.router)
 app.include_router(assistant_voice.router)
+app.include_router(stt.router)
 app.include_router(calendar.router)
 app.include_router(calls.router)
 app.include_router(capture.router)
@@ -199,12 +201,15 @@ app.include_router(devops.router)
 app.include_router(email.router)
 app.include_router(events.router)
 app.include_router(followups.router)
+app.include_router(files.router)
 app.include_router(work_style.router)
 app.include_router(learning.router)
 app.include_router(ideas.router)
 app.include_router(research.router)
 app.include_router(users.router)
+app.include_router(whoami.router)
 app.include_router(devices.router)
+app.include_router(pairing.router)
 app.include_router(diagnostics.router)
 app.include_router(improvements.router)
 app.include_router(goals.router)
@@ -231,7 +236,9 @@ app.include_router(tones.router)
 app.include_router(audit_logs.router)
 app.include_router(location.router)
 app.include_router(mobility.router)
+app.include_router(pc_control.router)
 app.include_router(planning.router)
+app.include_router(profile.router)
 app.include_router(nav.router)
 app.include_router(smarthome.router)
 app.include_router(trading.router)
@@ -239,3 +246,4 @@ app.include_router(vision.router)
 app.include_router(world.router)
 app.include_router(user_model.router)
 app.add_api_websocket_route("/ws/hud", hud.hud_stream)
+

@@ -1,7 +1,7 @@
 # Wakeword Architecture
 
 ## Overview
-Atlas wakeword detection runs on client devices (mobile, desktop, glasses). The server does **not** perform wakeword detection during onboarding. Clients open a short-lived wake session window when they detect the wakeword, and the server accepts voice commands during that window without requiring repeated wakeword phrases.
+Jarvis wakeword detection runs on client devices (mobile, desktop, glasses). The server does **not** perform wakeword detection during onboarding. Clients open a short-lived wake session window when they detect the wakeword, and the server accepts voice commands during that window without requiring repeated wakeword phrases.
 
 ## Wake Session Window
 - A client sends a `WAKE` event when the wakeword is detected.
@@ -31,3 +31,4 @@ The `/diagnostics` endpoint and UI surface these metrics under the Wakeword sect
 - Prefer `WAKE` events from local wakeword detection.
 - Use `push_to_talk` when wakeword reliability is low or for explicit intent.
 - Ensure the client is paired (device token) to associate wake metrics with a device.
+

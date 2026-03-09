@@ -1,0 +1,234 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --hud-bg: #05070b;
+    --hud-panel: #0b141c;
+    --hud-panel-2: #0f1c27;
+    --hud-border: rgba(85, 120, 148, 0.35);
+    --hud-primary: #19d6ff;
+    --hud-secondary: #8ddcff;
+    --hud-accent: #ffd479;
+    --hud-danger: #ff6b6b;
+    --hud-success: #6ee7b7;
+    --hud-text: #e7f3f7;
+    --hud-muted: #8fb0c1;
+    --hud-radius: 16px;
+    --hud-gap: 16px;
+    --hud-glow: 0 0 12px rgba(25, 214, 255, 0.25);
+    --hud-glow-strong: 0 0 24px rgba(25, 214, 255, 0.4);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+    background: radial-gradient(circle at top, #0b1a24 0%, #05070b 60%);
+    color: var(--hud-text);
+    min-height: 100vh;
+  }
+
+  .hud-shell {
+    padding: 24px 32px 40px;
+    position: relative;
+  }
+
+  .hud-shell::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(transparent 95%, rgba(25, 214, 255, 0.06));
+    background-size: 100% 18px;
+    pointer-events: none;
+    opacity: 0.7;
+  }
+
+  .hud-shell::after {
+    content: "";
+    position: absolute;
+    inset: -30% 0 0 0;
+    background: linear-gradient(180deg, rgba(25, 214, 255, 0.12), transparent 60%);
+    filter: blur(60px);
+    pointer-events: none;
+  }
+
+  header.hud-header {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+    z-index: 1;
+  }
+
+  .hud-title {
+    font-family: "Share Tech Mono", monospace;
+    font-size: 22px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin: 0;
+  }
+
+  .hud-subtitle {
+    color: var(--hud-muted);
+    font-size: 14px;
+    margin-top: 6px;
+  }
+
+  .hud-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .hud-nav a {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(25, 214, 255, 0.35);
+    color: var(--hud-secondary);
+    text-decoration: none;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .hud-nav a:hover {
+    box-shadow: var(--hud-glow);
+    color: var(--hud-text);
+  }
+
+  .hud-grid {
+    display: grid;
+    gap: var(--hud-gap);
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    position: relative;
+    z-index: 1;
+  }
+
+  .hud-panel {
+    background: var(--hud-panel);
+    border: 1px solid var(--hud-border);
+    border-radius: var(--hud-radius);
+    padding: 16px;
+    box-shadow: inset 0 0 24px rgba(6, 18, 26, 0.6);
+  }
+
+  .hud-panel h2,
+  .hud-panel h3 {
+    font-family: "Share Tech Mono", monospace;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--hud-secondary);
+    margin-top: 0;
+  }
+
+  .hud-tile {
+    background: var(--hud-panel-2);
+    border: 1px solid var(--hud-border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+
+  .hud-tile-label {
+    font-size: 11px;
+    color: var(--hud-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .hud-tile-value {
+    font-family: "Share Tech Mono", monospace;
+    font-size: 18px;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(25, 214, 255, 0.5);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .status-pill.ok { color: var(--hud-success); border-color: rgba(110, 231, 183, 0.6); }
+  .status-pill.warn { color: var(--hud-accent); border-color: rgba(255, 212, 121, 0.6); }
+  .status-pill.error { color: var(--hud-danger); border-color: rgba(255, 107, 107, 0.6); }
+
+  .approval-card {
+    border: 1px solid rgba(255, 212, 121, 0.4);
+    border-radius: var(--hud-radius);
+    padding: 16px;
+    background: linear-gradient(135deg, rgba(255, 212, 121, 0.08), transparent 60%);
+  }
+
+  .approval-actions form { display: inline-block; margin-right: 8px; }
+
+  .pulse-ring {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: 2px solid rgba(25, 214, 255, 0.4);
+    position: relative;
+    box-shadow: var(--hud-glow);
+  }
+
+  .pulse-ring::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
+    border-radius: 50%;
+    border: 2px solid rgba(25, 214, 255, 0.2);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0% { transform: scale(0.7); opacity: 0.3; }
+    70% { transform: scale(1.2); opacity: 0.0; }
+    100% { opacity: 0.0; }
+  }
+
+  .waveform {
+    height: 36px;
+    border-radius: 8px;
+    background: linear-gradient(90deg, rgba(25, 214, 255, 0.2), rgba(25, 214, 255, 0.7), rgba(25, 214, 255, 0.2));
+    mask-image: repeating-linear-gradient(90deg, #fff 0 4px, transparent 4px 8px);
+    animation: sweep 3s linear infinite;
+  }
+
+  @keyframes sweep {
+    0% { background-position: 0 0; }
+    100% { background-position: 200px 0; }
+  }
+
+  .scanline {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .scanline::after {
+    content: "";
+    position: absolute;
+    top: -40%;
+    left: 0;
+    right: 0;
+    height: 40%;
+    background: linear-gradient(180deg, transparent, rgba(25, 214, 255, 0.12), transparent);
+    animation: scan 8s linear infinite;
+    pointer-events: none;
+  }
+
+  @keyframes scan {
+    0% { transform: translateY(-60%); }
+    100% { transform: translateY(160%); }
+  }
+
+  a { color: var(--hud-secondary); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 0.5rem; border-bottom: 1px solid rgba(85, 120, 148, 0.3); text-align: left; vertical-align: top; }
+  textarea, input, button { font-family: inherit; }
+</style>

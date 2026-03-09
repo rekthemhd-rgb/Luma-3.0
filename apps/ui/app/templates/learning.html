@@ -8,6 +8,31 @@
       body { font-family: sans-serif; margin: 2rem; }
       .card { border: 1px solid #ddd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
       label { display: block; margin: 0.25rem 0; }
+      .bias-wrap { margin-top: 0.5rem; }
+      .bias-track { width: 100%; max-width: 420px; height: 10px; background: #eee; border-radius: 999px; overflow: hidden; }
+      .bias-fill { height: 10px; border-radius: 999px; }
+      .bias-meta { font-size: 0.9rem; color: #333; margin-top: 0.25rem; }
+      .status-tag { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.8rem; margin-left: 0.25rem; }
+      .status-trusted { background: #d7f6df; color: #155724; }
+      .status-neutral { background: #eef1f4; color: #374151; }
+      .status-cautious { background: #fde7e9; color: #8a1c26; }
+      .hint { color: #5b6470; font-size: 0.85rem; }
+      .legend { margin-top: 0.5rem; font-size: 0.85rem; color: #374151; }
+      .legend code { background: #f4f4f4; padding: 0.1rem 0.3rem; border-radius: 4px; }
+      .trend { margin-top: 0.35rem; font-size: 0.8rem; color: #2f3b49; }
+      .trend-item { display: inline-block; margin-right: 0.45rem; }
+      .trend-bars { margin-top: 0.45rem; max-width: 520px; }
+      .trend-row { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: center; margin-bottom: 0.25rem; }
+      .trend-date { font-size: 0.75rem; color: #526173; }
+      .trend-track { background: #edf1f5; border-radius: 6px; padding: 3px 5px; }
+      .trend-line { margin: 1px 0; height: 8px; background: #dfe5eb; border-radius: 4px; overflow: hidden; }
+      .trend-bar-ask { height: 8px; background: #2f9e44; border-radius: 4px; min-width: 2px; width: var(--w-norm, 0%); }
+      .trend-bar-off { height: 8px; background: #c92a2a; border-radius: 4px; min-width: 2px; width: var(--w-norm, 0%); }
+      body[data-trend-mode="absolute"] .trend-bar-ask,
+      body[data-trend-mode="absolute"] .trend-bar-off { width: var(--w-abs, 2px); }
+      .trend-legend { font-size: 0.75rem; color: #526173; margin-top: 0.2rem; }
+      .trend-mode { margin-top: 0.35rem; margin-bottom: 0.5rem; font-size: 0.8rem; }
+      .trend-mode button { margin-right: 0.35rem; }
     </style>
   </head>
   <body>
@@ -17,6 +42,37 @@
         <a href="/">Home</a>
       </nav>
     </header>
+    {% if status == "onboarding_answer_saved" %}
+      <section class="card"><strong>Onboarding answer saved.</strong></section>
+    {% elif status %}
+      <section class="card"><strong>Status:</strong> {{ status }}</section>
+    {% endif %}
+
+    <section class="card">
+      <h2>Kennenlernprozess</h2>
+      {% if onboarding_error %}
+        <p>{{ onboarding_error }}</p>
+      {% elif onboarding.completed %}
+        <p>Onboarding abgeschlossen. Jarvis nutzt dein Profil bereits.</p>
+      {% elif onboarding.questions %}
+        {% set q = onboarding.questions[0] %}
+        <p><strong>Naechste Frage ({{ onboarding.next_index + 1 }}/{{ onboarding.total }}):</strong> {{ q.question }}</p>
+        {% if profile_summary %}
+          <div class="hint">Aktuelle Zusammenfassung: {{ profile_summary }}</div>
+        {% endif %}
+        <form method="post" action="/learning/onboarding/answer">
+          <input type="hidden" name="question_id" value="{{ q.id }}" />
+          <label>
+            Deine Antwort
+            <input type="text" id="onboarding-answer-text" name="answer_text" placeholder="Kurz und konkret antworten" required />
+          </label>
+          <div class="hint" id="onboarding-suggested"></div>
+          <button type="submit">Antwort speichern</button>
+        </form>
+      {% else %}
+        <p>Keine offene Frage gefunden.</p>
+      {% endif %}
+    </section>
 
     <section class="card">
       <h2>Behavior Model</h2>
@@ -24,6 +80,111 @@
       <div><strong>Scheduling preferences:</strong> {{ behavior.scheduling_preferences_json or {} }}</div>
       <div><strong>Response time norms:</strong> {{ behavior.response_time_norms_json or {} }}</div>
       <div><strong>Common corrections:</strong> {{ behavior.common_corrections_json or {} }}</div>
+    </section>
+
+    <section class="card">
+      <h2>Implicit Pattern Bias</h2>
+      <div class="hint">
+        Bias is computed from pattern history: <code>score = success - failure</code>, then clamped to <code>-0.15..+0.18</code>.
+      </div>
+      <div class="trend-mode">
+        Trend mode:
+        <button type="button" onclick="setTrendMode('normalized')">Normalized</button>
+        <button type="button" onclick="setTrendMode('absolute')">Absolute</button>
+        <form method="post" action="/learning/implicit-patterns/reset-policy-stats-all" style="display:inline;">
+          <button type="submit">Reset All Policy Stats</button>
+        </form>
+        <form method="post" action="/learning/implicit-patterns/reset-all" style="display:inline;">
+          <button type="submit">Reset All Implicit Data</button>
+        </form>
+      </div>
+      {% if implicit_patterns %}
+        {% for item in implicit_patterns %}
+        <div class="card">
+          <div><strong>{{ item.pattern }}</strong></div>
+          <div>Success: {{ item.success }} | Failure: {{ item.failure }} | Score: {{ item.score }}</div>
+          <div>Ask forced: {{ item.ask_forced or 0 }} | Off blocked: {{ item.off_blocked or 0 }}</div>
+          {% if item.policy_trend %}
+          <div class="trend">
+            {% for point in item.policy_trend %}
+              <span class="trend-item">{{ point.date[5:] }} A{{ point.ask_forced }} O{{ point.off_blocked }}</span>
+            {% endfor %}
+          </div>
+          <div class="trend-bars">
+            {% for point in item.policy_trend %}
+            <div class="trend-row">
+              <div class="trend-date">{{ point.date[5:] }}</div>
+              <div class="trend-track">
+                <div class="trend-line">
+                  <div
+                    class="trend-bar-ask"
+                    title="Ask forced: {{ point.ask_forced }}"
+                    style="--w-norm: {{ ((point.ask_forced or 0) / (item.trend_scale_max or 1) * 100) | round(1) }}%; --w-abs: {{ (point.ask_forced or 0) * 12 + 2 }}px;"
+                  ></div>
+                </div>
+                <div class="trend-line">
+                  <div
+                    class="trend-bar-off"
+                    title="Off blocked: {{ point.off_blocked }}"
+                    style="--w-norm: {{ ((point.off_blocked or 0) / (item.trend_scale_max or 1) * 100) | round(1) }}%; --w-abs: {{ (point.off_blocked or 0) * 12 + 2 }}px;"
+                  ></div>
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+            <div class="trend-legend">Green = Ask forced, Red = Off blocked</div>
+          </div>
+          {% endif %}
+          {% set bias_percent = ((item.bias + 0.15) / 0.33 * 100) | round(1) %}
+          {% set is_pos = item.bias > 0 %}
+          {% set status = "trusted" if item.score >= 3 else ("cautious" if item.score <= -2 else "neutral") %}
+          <div class="bias-wrap">
+            <div class="bias-track">
+              <div
+                class="bias-fill"
+                style="width: {{ bias_percent }}%; background: {{ '#2ca24f' if is_pos else ('#d33a49' if item.bias < 0 else '#9aa3ad') }};"
+              ></div>
+            </div>
+            <div class="bias-meta">
+              Current bias: {{ item.bias }}
+              <span class="hint" title="Bias formula: clamp(0.03 * (success - failure), -0.15, +0.18)">[?]</span>
+              {% if status == "trusted" %}
+                <span class="status-tag status-trusted">Trusted</span>
+              {% elif status == "cautious" %}
+                <span class="status-tag status-cautious">Cautious</span>
+              {% else %}
+                <span class="status-tag status-neutral">Neutral</span>
+              {% endif %}
+            </div>
+          </div>
+          <form method="post" action="/learning/implicit-patterns/{{ item.pattern }}/policy">
+            <label>
+              Policy
+              <select name="policy">
+                <option value="auto" {% if item.policy == "auto" %}selected{% endif %}>Auto</option>
+                <option value="ask" {% if item.policy == "ask" %}selected{% endif %}>Ask first</option>
+                <option value="off" {% if item.policy == "off" %}selected{% endif %}>Off</option>
+              </select>
+            </label>
+            <button type="submit">Save Policy</button>
+          </form>
+          <form method="post" action="/learning/implicit-patterns/{{ item.pattern }}/reset">
+            <button type="submit">Reset Pattern</button>
+          </form>
+          <form method="post" action="/learning/implicit-patterns/{{ item.pattern }}/reset-policy-stats">
+            <button type="submit">Reset Policy Stats</button>
+          </form>
+        </div>
+        {% endfor %}
+        <div class="legend">
+          Status guide:
+          <code>Trusted</code> score >= 3,
+          <code>Neutral</code> score -1..2,
+          <code>Cautious</code> score <= -2.
+        </div>
+      {% else %}
+        <p>No implicit pattern stats yet.</p>
+      {% endif %}
     </section>
 
     <section class="card">
@@ -88,5 +249,44 @@
     {% else %}
       <p>No learning adjustments yet.</p>
     {% endif %}
+    <script>
+      const onboardingSuggestions = {
+        decision_speed_precision: ["schnell", "praezise"],
+        decision_risk: ["niedrig", "mittel", "hoch"],
+        decision_regret: ["verpasste Chancen", "falsche Entscheidungen"],
+        productivity_peak: ["08-11 Uhr", "13-16 Uhr", "abends 20-23 Uhr"]
+      };
+
+      (function initOnboardingSuggestions() {
+        const questionInput = document.querySelector('input[name="question_id"]');
+        const answerInput = document.getElementById("onboarding-answer-text");
+        const hint = document.getElementById("onboarding-suggested");
+        if (!questionInput || !answerInput || !hint) {
+          return;
+        }
+        const options = onboardingSuggestions[questionInput.value] || [];
+        if (!options.length) {
+          return;
+        }
+        hint.textContent = "Schnellantworten: " + options.join(" | ");
+      })();
+
+      function setTrendMode(mode) {
+        document.body.setAttribute("data-trend-mode", mode);
+        try {
+          localStorage.setItem("jarvis_learning_trend_mode", mode);
+        } catch (e) {}
+      }
+      (function initTrendMode() {
+        let mode = "normalized";
+        try {
+          const stored = localStorage.getItem("jarvis_learning_trend_mode");
+          if (stored === "normalized" || stored === "absolute") {
+            mode = stored;
+          }
+        } catch (e) {}
+        setTrendMode(mode);
+      })();
+    </script>
   </body>
 </html>

@@ -10,13 +10,13 @@ from libs.core.schemas import AlexaCommandRequest, AlexaCommandResponse, AlexaSk
 
 from ..deps import get_current_user, get_db
 from .assistant_command import _run_assistant_command, build_assistant_text
-from .calendar import get_calendar_client
+from .calendar import get_calendar_client_for_user
 
 router = APIRouter(prefix="/alexa", tags=["alexa"])
 
 SKILL_INTENTS = [
-    "AtlasCommandIntent",
-    "AtlasBriefingIntent",
+    "JarvisCommandIntent",
+    "JarvisBriefingIntent",
 ]
 
 
@@ -110,7 +110,10 @@ def handle_alexa_webhook(
 ):
     _require_skill_token(request)
     user = _get_skill_user(session)
-    tool = get_calendar_client(session, user)
+    try:
+        tool = get_calendar_client_for_user(session, user)
+    except HTTPException:
+        tool = None
     task = _run_assistant_command(
         {"text": payload.utterance, "channel": "alexa", "session_id": payload.session_id},
         session,
@@ -119,3 +122,4 @@ def handle_alexa_webhook(
     )
     response_text = build_assistant_text(task)
     return AlexaSkillResponse(response_text=response_text)
+

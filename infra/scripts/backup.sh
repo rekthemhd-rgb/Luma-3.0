@@ -13,10 +13,11 @@ fi
 mkdir -p "${BACKUP_DIR}"
 
 TIMESTAMP=$(date -u +"%Y%m%dT%H%M%SZ")
-BACKUP_FILE="${BACKUP_DIR}/atlas_${TIMESTAMP}.sql.gz"
+BACKUP_FILE="${BACKUP_DIR}/jarvis_${TIMESTAMP}.sql.gz"
 
 pg_dump "${DATABASE_URL}" | gzip > "${BACKUP_FILE}"
 
-find "${BACKUP_DIR}" -type f -name "atlas_*.sql.gz" -mtime "+${RETENTION_DAYS}" -delete
+find "${BACKUP_DIR}" -type f -name "jarvis_*.sql.gz" -mtime "+${RETENTION_DAYS}" -delete
 
 echo "Backup written to ${BACKUP_FILE}"
+

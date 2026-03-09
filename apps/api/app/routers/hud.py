@@ -11,7 +11,14 @@ from libs.core.schemas import HudAckRequest, HudCardRead, HudPinRequest, HudStat
 
 from libs.core.database import get_session
 
-from ..deps import _hash_device_token, get_current_user, get_db
+from ..deps import (
+    _hash_device_token,
+    ensure_device_scopes,
+    get_current_user,
+    get_current_user_optional,
+    get_db,
+    get_device_token_optional,
+)
 
 router = APIRouter(prefix="/hud", tags=["hud"])
 
@@ -63,11 +70,36 @@ def create_hud_card(
     return card
 
 
+def _resolve_device_user(session: Session, device_token: models.DeviceToken) -> models.User:
+    if not device_token.device or not device_token.device.user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Device is not assigned to a user")
+    user = session.get(models.User, device_token.device.user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device user not found")
+    return user
+
+
+def _resolve_user(
+    session: Session,
+    user: models.User | None,
+    device_token: models.DeviceToken | None,
+    *scopes: str,
+) -> models.User:
+    if user:
+        return user
+    if not device_token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing credentials")
+    ensure_device_scopes(device_token, *scopes)
+    return _resolve_device_user(session, device_token)
+
+
 @router.get("/state", response_model=HudStateRead)
 def hud_state(
     session: Session = Depends(get_db),
-    user: models.User = Depends(get_current_user),
+    user: models.User | None = Depends(get_current_user_optional),
+    device_token: models.DeviceToken | None = Depends(get_device_token_optional),
 ):
+    user = _resolve_user(session, user, device_token, "hud:read")
     active_cards = (
         session.query(models.HudCard)
         .filter(models.HudCard.user_id == user.id, models.HudCard.status == models.HudCardStatus.ACTIVE)
@@ -88,8 +120,10 @@ def hud_state(
 def list_cards(
     limit: int = 20,
     session: Session = Depends(get_db),
-    user: models.User = Depends(get_current_user),
+    user: models.User | None = Depends(get_current_user_optional),
+    device_token: models.DeviceToken | None = Depends(get_device_token_optional),
 ):
+    user = _resolve_user(session, user, device_token, "hud:read")
     cards = _active_cards(session, user.id, limit=limit)
     return [HudCardRead.model_validate(card) for card in cards]
 
@@ -98,8 +132,10 @@ def list_cards(
 def ack_card(
     payload: HudAckRequest,
     session: Session = Depends(get_db),
-    user: models.User = Depends(get_current_user),
+    user: models.User | None = Depends(get_current_user_optional),
+    device_token: models.DeviceToken | None = Depends(get_device_token_optional),
 ):
+    user = _resolve_user(session, user, device_token, "hud:read")
     card = session.get(models.HudCard, payload.card_id)
     if not card or card.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found")
@@ -113,8 +149,10 @@ def ack_card(
 def pin_card(
     payload: HudPinRequest,
     session: Session = Depends(get_db),
-    user: models.User = Depends(get_current_user),
+    user: models.User | None = Depends(get_current_user_optional),
+    device_token: models.DeviceToken | None = Depends(get_device_token_optional),
 ):
+    user = _resolve_user(session, user, device_token, "hud:read")
     card = session.get(models.HudCard, payload.card_id)
     if not card or card.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found")
@@ -129,8 +167,10 @@ def pin_card(
 def unpin_card(
     payload: HudPinRequest,
     session: Session = Depends(get_db),
-    user: models.User = Depends(get_current_user),
+    user: models.User | None = Depends(get_current_user_optional),
+    device_token: models.DeviceToken | None = Depends(get_device_token_optional),
 ):
+    user = _resolve_user(session, user, device_token, "hud:read")
     card = session.get(models.HudCard, payload.card_id)
     if not card or card.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found")

@@ -1,9 +1,13 @@
 import os
 from datetime import datetime
 
-os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-os.environ.setdefault("ATLAS_DISABLE_CELERY", "true")
-os.environ.setdefault("ATLAS_MASTER_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+TEST_DB_PATH = os.path.abspath("./test_device_comms.db")
+if os.path.exists(TEST_DB_PATH):
+    os.remove(TEST_DB_PATH)
+
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test_device_comms.db")
+os.environ.setdefault("JARVIS_DISABLE_CELERY", "true")
+os.environ.setdefault("JARVIS_MASTER_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 
 from fastapi.testclient import TestClient
 
@@ -22,7 +26,7 @@ def _create_owner(client: TestClient, email: str) -> str:
 def _register_device(client: TestClient, access_token: str, device_type: str = "phone") -> str:
     response = client.post(
         "/devices/register",
-        json={"device_type": device_type, "name": "Atlas Device"},
+        json={"device_type": device_type, "name": "Jarvis Device"},
         headers={"Authorization": f"Bearer {access_token}"},
     )
     assert response.status_code == 201
@@ -75,3 +79,4 @@ def test_events_require_device_token():
     client = TestClient(app)
     response = client.get("/events")
     assert response.status_code == 422
+

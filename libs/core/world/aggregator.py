@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from datetime import datetime, timedelta
 from typing import Callable
 
 from sqlalchemy.orm import Session
 
-from libs.core import models
+from libs.core import models, email_triage
 from libs.core.crypto import decrypt
+from libs.core.gmail_client import GmailClient
 from libs.core.google_calendar_client import GoogleCalendarClient
 
 
@@ -346,6 +348,44 @@ def _smarthome_gatherer(session, user: models.User) -> dict | None:
 
 
 def _comms_gatherer(session, user: models.User) -> dict:
+    unread_total = 0
+    unread_important = 0
+    latest_unread: dict | None = None
+    important_threads: list[dict] = []
+    account = (
+        session.query(models.OAuthAccount)
+        .filter(models.OAuthAccount.user_id == user.id, models.OAuthAccount.provider == "google")
+        .first()
+    )
+    if account:
+        try:
+            client = GmailClient(decrypt(account.access_token_enc))
+            unread = client.search("in:inbox is:unread")
+            unread_total = len(unread)
+            limit = int(os.getenv("EMAIL_TRIAGE_LIMIT", "6"))
+            triaged = email_triage.triage_inbox(session, user, unread[:limit], user.email)
+            for message, decision in triaged:
+                if decision.category == "important":
+                    unread_important += 1
+                    important_threads.append(
+                        {
+                            "id": message.thread_id,
+                            "from": message.from_email,
+                            "subject": message.subject,
+                            "received_at": message.received_at,
+                            "summary": decision.summary,
+                        }
+                    )
+            if unread:
+                message = unread[0]
+                latest_unread = {
+                    "id": message.id,
+                    "from": message.from_email,
+                    "subject": message.subject,
+                    "received_at": message.received_at,
+                }
+        except Exception:
+            unread_total = unread_total
     missed_statuses = {"missed", "blocked", "rejected"}
     missed_calls = (
         session.query(models.CallRecord)
@@ -363,7 +403,10 @@ def _comms_gatherer(session, user: models.User) -> dict:
         .first()
     )
     return {
-        "unread_important_emails": 0,
+        "unread_total": unread_total,
+        "unread_important_emails": unread_important,
+        "important_threads": important_threads,
+        "latest_unread": latest_unread,
         "missed_calls": missed_calls,
         "last_call_at": last_call.created_at.isoformat() if last_call else None,
     }
@@ -414,7 +457,8 @@ def _next_upcoming_event(now: datetime, events: list[dict]) -> dict | None:
         return None
     parsed.sort(key=lambda item: item[0])
     for start, event in parsed:
-        if start >= now:
+        now_norm, start_norm = _normalize_dt_pair(now, start)
+        if start_norm >= now_norm:
             return event
     return parsed[0][1]
 
@@ -439,7 +483,16 @@ def _minutes_until(now: datetime, iso: str | None) -> int:
     target = _parse_datetime(iso)
     if not target:
         return 999
+    now, target = _normalize_dt_pair(now, target)
     return int((target - now).total_seconds() / 60)
+
+
+def _normalize_dt_pair(now: datetime, other: datetime) -> tuple[datetime, datetime]:
+    if other.tzinfo and now.tzinfo is None:
+        now = now.replace(tzinfo=other.tzinfo)
+    elif now.tzinfo and other.tzinfo is None:
+        other = other.replace(tzinfo=now.tzinfo)
+    return now, other
 
 
 def _parse_datetime(value: str | None) -> datetime | None:

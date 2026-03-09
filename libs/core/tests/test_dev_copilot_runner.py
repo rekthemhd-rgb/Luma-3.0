@@ -11,12 +11,12 @@ from libs.core import dev_copilot
 
 
 def test_requires_approval_defaults_to_true(monkeypatch):
-    monkeypatch.delenv("ATLAS_DEV_RUN_READONLY_NO_APPROVAL", raising=False)
+    monkeypatch.delenv("JARVIS_DEV_RUN_READONLY_NO_APPROVAL", raising=False)
     assert dev_copilot.requires_approval("pytest -q") is True
 
 
 def test_requires_approval_can_skip_for_readonly(monkeypatch):
-    monkeypatch.setenv("ATLAS_DEV_RUN_READONLY_NO_APPROVAL", "true")
+    monkeypatch.setenv("JARVIS_DEV_RUN_READONLY_NO_APPROVAL", "true")
     assert dev_copilot.requires_approval("pytest -q") is False
 
 
@@ -33,8 +33,9 @@ def test_validate_allows_npm_with_package(monkeypatch, tmp_path):
 
 
 def test_validate_docker_build_requires_flag(monkeypatch):
-    monkeypatch.delenv("ATLAS_DEV_ALLOW_DOCKER_BUILD", raising=False)
+    monkeypatch.delenv("JARVIS_DEV_ALLOW_DOCKER_BUILD", raising=False)
     with pytest.raises(ValueError):
         dev_copilot.validate_command("docker build .")
-    monkeypatch.setenv("ATLAS_DEV_ALLOW_DOCKER_BUILD", "true")
+    monkeypatch.setenv("JARVIS_DEV_ALLOW_DOCKER_BUILD", "true")
     assert dev_copilot.validate_command("docker build .") == "docker build ."
+
